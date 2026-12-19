@@ -1,12 +1,8 @@
 import { AuthStorage } from './storage';
 import { SPOTIFY_CLIENT_ID, SPOTIFY_DISCOVERY } from './spotifyConfig';
+import { resolvePreviewUrl } from './previewResolver';
 
 const BASE_URL = 'https://api.spotify.com/v1';
-const previewCache = new Map<string, string | null>();
-
-function makePreviewKey(trackName: string, artist?: string) {
-    return `${trackName.toLowerCase()}::${(artist || '').toLowerCase()}`;
-}
 
 async function refreshAccessToken(): Promise<string> {
     const refreshToken = await AuthStorage.getToken('spotify_refresh_token');
@@ -200,24 +196,12 @@ export const SpotifyService = {
         return data?.tracks ?? [];
     },
 
+    /**
+     * @deprecated Use `resolvePreviewUrl` from `./previewResolver` directly.
+     * Spotify's Web API deprecated `preview_url`; this now delegates to the
+     * cached iTunes/Deezer resolver.
+     */
     searchTrackPreview: async (trackName: string, artist?: string): Promise<string | null> => {
-        if (!trackName) return null;
-        const key = makePreviewKey(trackName, artist);
-        if (previewCache.has(key)) return previewCache.get(key) ?? null;
-
-        const q = artist
-            ? `track:"${trackName}" artist:"${artist}"`
-            : `track:"${trackName}"`;
-        const params = new URLSearchParams({
-            q,
-            type: 'track',
-            limit: '1',
-            market: 'from_token',
-            include_external: 'audio',
-        });
-        const data = await fetchWithAuth(`/search?${params.toString()}`);
-        const preview = data?.tracks?.items?.[0]?.preview_url ?? null;
-        previewCache.set(key, preview);
-        return preview;
+        return resolvePreviewUrl({ name: trackName, artist });
     },
 };

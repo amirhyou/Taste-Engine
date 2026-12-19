@@ -1,66 +1,109 @@
-// Lazy-load expo-av so the app still builds if the dependency isn't installed.
 import { Platform } from 'react-native';
+import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 
+type PlayingListener = (url: string | null) => void;
+
+/**
+ * Cross-platform singleton audio preview player.
+ * - Web: HTMLAudioElement (with onended/onerror cleanup)
+ * - Native (iOS/Android): expo-audio AudioPlayer
+ */
 class AudioPreview {
-    private sound: any = null;
     private currentUrl: string | null = null;
-    private Audio: any = null;
+    private listeners = new Set<PlayingListener>();
+
+    // Web
     private webAudio: HTMLAudioElement | null = null;
 
-    private async ensureAudio() {
-        if (Platform.OS === 'web') return;
-        if (this.Audio) return;
-        try {
-            // Use eval to avoid bundler resolution when expo-av isn't installed.
-            const mod = await Promise.resolve().then(() => (eval('require') as any)('expo-av'));
-            this.Audio = mod?.Audio;
-            if (!this.Audio) throw new Error('expo-av not available');
-        } catch (err) {
-            this.Audio = null;
-            throw err instanceof Error ? err : new Error('expo-av not available');
-        }
+    // Native
+    private nativePlayer: AudioPlayer | null = null;
+    private nativeStatusSub: { remove?: () => void } | null = null;
+
+    private notify(url: string | null) {
+        this.currentUrl = url;
+        this.listeners.forEach((listener) => listener(url));
     }
 
-    async play(url: string) {
+    subscribe(listener: PlayingListener): () => void {
+        this.listeners.add(listener);
+        return () => {
+            this.listeners.delete(listener);
+        };
+    }
+
+    getPlayingUrl(): string | null {
+        return this.currentUrl;
+    }
+
+    async play(url: string): Promise<void> {
         if (Platform.OS === 'web') {
             try {
-                if (this.webAudio) {
-                    this.webAudio.pause();
-                }
-                this.webAudio = new Audio(url);
-                await this.webAudio.play();
-                this.currentUrl = url;
+                await this.stop();
+                const audio = new Audio(url);
+                audio.onended = () => {
+                    if (this.webAudio === audio) {
+                        this.webAudio = null;
+                        this.notify(null);
+                    }
+                };
+                audio.onerror = () => {
+                    if (this.webAudio === audio) {
+                        this.webAudio = null;
+                        this.notify(null);
+                    }
+                };
+                this.webAudio = audio;
+                this.notify(url);
+                await audio.play();
             } catch (err) {
+                this.webAudio = null;
+                this.notify(null);
                 throw err instanceof Error ? err : new Error('Web audio playback failed');
             }
             return;
         }
-        await this.ensureAudio();
-        if (this.currentUrl === url && this.sound) {
-            await this.sound.replayAsync();
-            return;
-        }
+
         await this.stop();
-        const { sound } = await this.Audio.Sound.createAsync({ uri: url }, { shouldPlay: true });
-        this.sound = sound;
-        this.currentUrl = url;
+        const player = createAudioPlayer({ uri: url });
+        this.nativePlayer = player;
+        this.nativeStatusSub = player.addListener('playbackStatusUpdate', (status) => {
+            if (status.didJustFinish) {
+                void this.stop();
+            }
+        });
+        this.notify(url);
+        player.play();
     }
 
-    async stop() {
+    async stop(): Promise<void> {
         if (Platform.OS === 'web') {
             if (this.webAudio) {
-                try { this.webAudio.pause(); } catch {}
+                const audio = this.webAudio;
+                audio.onended = null;
+                audio.onerror = null;
+                try { audio.pause(); } catch {}
+                this.webAudio = null;
             }
-            this.webAudio = null;
-            this.currentUrl = null;
+            if (this.currentUrl !== null) {
+                this.notify(null);
+            }
             return;
         }
-        if (this.sound) {
-            try { await this.sound.stopAsync(); } catch {}
-            try { await this.sound.unloadAsync(); } catch {}
+
+        if (this.nativeStatusSub?.remove) {
+            try { this.nativeStatusSub.remove(); } catch {}
         }
-        this.sound = null;
-        this.currentUrl = null;
+        this.nativeStatusSub = null;
+
+        const player = this.nativePlayer;
+        this.nativePlayer = null;
+        if (player) {
+            try { player.pause(); } catch {}
+            try { player.remove(); } catch {}
+        }
+        if (this.currentUrl !== null) {
+            this.notify(null);
+        }
     }
 }
 

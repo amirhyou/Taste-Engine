@@ -1,11 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Linking, ScrollView, Image, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Linking, ScrollView, Image, TextInput, TouchableOpacity } from 'react-native';
 import { useSpotifyAuth } from '../services/spotifyAuth';
 import { SpotifyExportService } from '../services/spotifyExport';
 import { engineManager, ItemMetadata } from '../services/engineManager';
 import { sessionManager } from '../services/sessionManager';
 import { sessionController } from '../services/sessionController';
-import { audioPreview } from '../services/audioPreview';
+import { usePreviewPlayer } from '../hooks/usePreviewPlayer';
 import { Screen } from '../components/ui/Screen';
 import { Button } from '../components/ui/Button';
 import { theme } from '../theme';
@@ -20,10 +20,10 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
     const [result, setResult] = React.useState<{ success: boolean; url?: string; message?: string } | null>(null);
     const [topK, setTopK] = React.useState<ItemMetadata[]>([]);
     const [exportName, setExportName] = React.useState('');
-    const [playingUrl, setPlayingUrl] = React.useState<string | null>(null);
     const [stability, setStability] = React.useState(0);
     const [voteCount, setVoteCount] = React.useState(0);
     const contestedItems = sessionController.getContestedItems();
+    const { togglePreview, isTrackPlaying, isTrackLoading, stop } = usePreviewPlayer();
 
     React.useEffect(() => {
         try {
@@ -40,28 +40,9 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
             console.warn('[ResultScreen] Unable to load top-k ranking', err);
         }
         return () => {
-            void audioPreview.stop();
+            void stop();
         };
-    }, []);
-
-    const handleTogglePreview = async (url?: string) => {
-        if (!url) {
-            Alert.alert('No preview available');
-            return;
-        }
-        try {
-            if (playingUrl === url) {
-                await audioPreview.stop();
-                setPlayingUrl(null);
-            } else {
-                await audioPreview.play(url);
-                setPlayingUrl(url);
-            }
-        } catch (err) {
-            setPlayingUrl(null);
-            Alert.alert('Playback failed', err instanceof Error ? err.message : 'Unknown error');
-        }
-    };
+    }, [stop]);
 
     const handleExport = async () => {
         setExporting(true);
@@ -136,32 +117,42 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
                     <View style={styles.card}>
                         <Text style={styles.cardTitle}>Your Top {topK.length}</Text>
                         <Text style={styles.cardCaption}>Final ranking ready for export.</Text>
-                        {topK.map((item, idx) => (
-                            <View key={item.id} style={styles.trackRow}>
-                                <Text style={styles.rank}>{idx + 1}</Text>
-                                {item.imageUrl
-                                    ? <Image source={{ uri: item.imageUrl }} style={styles.trackImage} />
-                                    : <View style={[styles.trackImage, styles.trackImagePlaceholder]} />
-                                }
-                                <View style={styles.trackTexts}>
-                                    <Text style={styles.trackName} numberOfLines={1}>{item.name}</Text>
-                                    <Text style={styles.trackArtist} numberOfLines={1}>{item.artist}</Text>
+                        {topK.map((item, idx) => {
+                            const query = { id: item.id, name: item.name, artist: item.artist, existingUrl: item.previewUrl };
+                            const isPlaying = isTrackPlaying(query);
+                            const isLoading = isTrackLoading(query);
+                            return (
+                                <View key={item.id} style={styles.trackRow}>
+                                    <Text style={styles.rank}>{idx + 1}</Text>
+                                    {item.imageUrl
+                                        ? <Image source={{ uri: item.imageUrl }} style={styles.trackImage} />
+                                        : <View style={[styles.trackImage, styles.trackImagePlaceholder]} />
+                                    }
+                                    <View style={styles.trackTexts}>
+                                        <Text style={styles.trackName} numberOfLines={1}>{item.name}</Text>
+                                        <Text style={styles.trackArtist} numberOfLines={1}>{item.artist}</Text>
+                                    </View>
+                                    {(item.previewUrl || item.name) ? (
+                                        <TouchableOpacity
+                                            style={[styles.playBtn, isPlaying && styles.playBtnActive]}
+                                            onPress={() => void togglePreview(query)}
+                                            disabled={isLoading}
+                                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={isPlaying ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
+                                        >
+                                            {isLoading ? (
+                                                <ActivityIndicator size="small" color={theme.colors.accentText} />
+                                            ) : (
+                                                <Text style={styles.playText}>
+                                                    {isPlaying ? '■' : '▶'}
+                                                </Text>
+                                            )}
+                                        </TouchableOpacity>
+                                    ) : null}
                                 </View>
-                                {item.previewUrl ? (
-                                    <TouchableOpacity
-                                        style={[styles.playBtn, playingUrl === item.previewUrl && styles.playBtnActive]}
-                                        onPress={() => handleTogglePreview(item.previewUrl)}
-                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={playingUrl === item.previewUrl ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
-                                    >
-                                        <Text style={styles.playText}>
-                                            {playingUrl === item.previewUrl ? '■' : '▶'}
-                                        </Text>
-                                    </TouchableOpacity>
-                                ) : null}
-                            </View>
-                        ))}
+                            );
+                        })}
                     </View>
                 )}
 
@@ -169,31 +160,41 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
                     <View style={styles.card}>
                         <Text style={styles.cardTitle}>Contested</Text>
                         <Text style={styles.cardCaption}>These had conflicting votes — less certain in ranking.</Text>
-                        {contestedItems.map(item => (
-                            <View key={item.id} style={styles.trackRow}>
-                                {item.imageUrl
-                                    ? <Image source={{ uri: item.imageUrl }} style={styles.trackImage} />
-                                    : <View style={[styles.trackImage, styles.trackImagePlaceholder]} />
-                                }
-                                <View style={styles.trackTexts}>
-                                    <Text style={styles.trackName} numberOfLines={1}>{item.name}</Text>
-                                    <Text style={styles.trackArtist} numberOfLines={1}>{item.artist}</Text>
+                        {contestedItems.map(item => {
+                            const query = { id: item.id, name: item.name, artist: item.artist, existingUrl: item.previewUrl };
+                            const isPlaying = isTrackPlaying(query);
+                            const isLoading = isTrackLoading(query);
+                            return (
+                                <View key={item.id} style={styles.trackRow}>
+                                    {item.imageUrl
+                                        ? <Image source={{ uri: item.imageUrl }} style={styles.trackImage} />
+                                        : <View style={[styles.trackImage, styles.trackImagePlaceholder]} />
+                                    }
+                                    <View style={styles.trackTexts}>
+                                        <Text style={styles.trackName} numberOfLines={1}>{item.name}</Text>
+                                        <Text style={styles.trackArtist} numberOfLines={1}>{item.artist}</Text>
+                                    </View>
+                                    {(item.previewUrl || item.name) ? (
+                                        <TouchableOpacity
+                                            style={[styles.playBtn, isPlaying && styles.playBtnActive]}
+                                            onPress={() => void togglePreview(query)}
+                                            disabled={isLoading}
+                                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={isPlaying ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
+                                        >
+                                            {isLoading ? (
+                                                <ActivityIndicator size="small" color={theme.colors.accentText} />
+                                            ) : (
+                                                <Text style={styles.playText}>
+                                                    {isPlaying ? '■' : '▶'}
+                                                </Text>
+                                            )}
+                                        </TouchableOpacity>
+                                    ) : null}
                                 </View>
-                                {item.previewUrl ? (
-                                    <TouchableOpacity
-                                        style={[styles.playBtn, playingUrl === item.previewUrl && styles.playBtnActive]}
-                                        onPress={() => handleTogglePreview(item.previewUrl)}
-                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                                        accessibilityRole="button"
-                                        accessibilityLabel={playingUrl === item.previewUrl ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
-                                    >
-                                        <Text style={styles.playText}>
-                                            {playingUrl === item.previewUrl ? '■' : '▶'}
-                                        </Text>
-                                    </TouchableOpacity>
-                                ) : null}
-                            </View>
-                        ))}
+                            );
+                        })}
                     </View>
                 )}
 

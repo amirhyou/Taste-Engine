@@ -1,8 +1,8 @@
 import React from 'react';
-import { View, Text, Image, StyleSheet, TouchableOpacity, Alert, Pressable } from 'react-native';
+import { View, Text, Image, StyleSheet, TouchableOpacity, Pressable, ActivityIndicator } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { ItemMetadata } from '../services/engineManager';
-import { audioPreview } from '../services/audioPreview';
+import { usePreviewPlayer, useResolvedPreviewUrl } from '../hooks/usePreviewPlayer';
 import { theme } from '../theme';
 
 interface PairStackProps {
@@ -20,16 +20,22 @@ const TrackCard: React.FC<{
     isHighlighted: boolean;
     isDimmed: boolean;
     isPlaying: boolean;
-    onPlayToggle: (url: string) => void;
+    isLoading: boolean;
+    onPlayToggle: (item: ItemMetadata) => void;
     onPress?: () => void;
     disabled?: boolean;
-}> = ({ item, animKey, isHighlighted, isDimmed, isPlaying, onPlayToggle, onPress, disabled }) => {
+}> = ({ item, animKey, isHighlighted, isDimmed, isPlaying, isLoading, onPlayToggle, onPress, disabled }) => {
+    const { url: resolvedUrl, resolving } = useResolvedPreviewUrl({
+        name: item.name,
+        artist: item.artist,
+        existingUrl: item.previewUrl,
+    });
+    const showPlayBtn = !!resolvedUrl || resolving;
+    const busy = resolving || isLoading;
+
     const handlePlay = () => {
-        if (!item.previewUrl) {
-            Alert.alert('No preview available');
-            return;
-        }
-        onPlayToggle(item.previewUrl);
+        if (busy || !resolvedUrl) return;
+        onPlayToggle({ ...item, previewUrl: resolvedUrl });
     };
 
     const cardBody = (
@@ -49,18 +55,23 @@ const TrackCard: React.FC<{
                 ) : (
                     <View style={styles.albumArtPlaceholder} />
                 )}
-                {item.previewUrl ? (
+                {showPlayBtn ? (
                     <TouchableOpacity
                         style={[styles.playBtn, isPlaying && styles.playBtnActive]}
                         onPress={(e: any) => {
                             if (e?.stopPropagation) e.stopPropagation();
                             handlePlay();
                         }}
+                        disabled={busy}
                         hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                         accessibilityRole="button"
                         accessibilityLabel={isPlaying ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
                     >
-                        <Text style={styles.playText}>{isPlaying ? '■' : '▶'}</Text>
+                        {busy ? (
+                            <ActivityIndicator size="small" color={theme.colors.accentText} />
+                        ) : (
+                            <Text style={styles.playText}>{isPlaying ? '■' : '▶'}</Text>
+                        )}
                     </TouchableOpacity>
                 ) : null}
             </View>
@@ -98,32 +109,27 @@ export const PairStack: React.FC<PairStackProps> = ({
     onSelectB,
     disabled,
 }) => {
-    const [playingUrl, setPlayingUrl] = React.useState<string | null>(null);
+    const { togglePreview, isTrackPlaying, isTrackLoading, stop } = usePreviewPlayer();
 
     // Stop playback whenever the pair changes or the component unmounts
     React.useEffect(() => {
-        setPlayingUrl(null);
-        void audioPreview.stop();
+        void stop();
         return () => {
-            void audioPreview.stop();
+            void stop();
         };
-    }, [itemA.id, itemB.id]);
+    }, [itemA.id, itemB.id, stop]);
 
-    const handlePlayToggle = async (url: string) => {
-        try {
-            if (playingUrl === url) {
-                await audioPreview.stop();
-                setPlayingUrl(null);
-            } else {
-                await audioPreview.play(url);
-                setPlayingUrl(url);
-            }
-        } catch (err) {
-            setPlayingUrl(null);
-            const msg = err instanceof Error ? err.message : 'Unknown error';
-            Alert.alert('Playback failed', msg);
-        }
+    const handlePlayToggle = (item: ItemMetadata) => {
+        void togglePreview({
+            id: item.id,
+            name: item.name,
+            artist: item.artist,
+            existingUrl: item.previewUrl,
+        });
     };
+
+    const queryA = { id: itemA.id, name: itemA.name, artist: itemA.artist, existingUrl: itemA.previewUrl };
+    const queryB = { id: itemB.id, name: itemB.name, artist: itemB.artist, existingUrl: itemB.previewUrl };
 
     return (
         <View style={styles.container}>
@@ -132,7 +138,8 @@ export const PairStack: React.FC<PairStackProps> = ({
                 animKey={`a-${itemA.id}`}
                 isHighlighted={highlightedSide === 'a'}
                 isDimmed={highlightedSide === 'b'}
-                isPlaying={!!itemA.previewUrl && playingUrl === itemA.previewUrl}
+                isPlaying={isTrackPlaying(queryA)}
+                isLoading={isTrackLoading(queryA)}
                 onPlayToggle={handlePlayToggle}
                 onPress={onSelectA}
                 disabled={disabled}
@@ -145,7 +152,8 @@ export const PairStack: React.FC<PairStackProps> = ({
                 animKey={`b-${itemB.id}`}
                 isHighlighted={highlightedSide === 'b'}
                 isDimmed={highlightedSide === 'a'}
-                isPlaying={!!itemB.previewUrl && playingUrl === itemB.previewUrl}
+                isPlaying={isTrackPlaying(queryB)}
+                isLoading={isTrackLoading(queryB)}
                 onPlayToggle={handlePlayToggle}
                 onPress={onSelectB}
                 disabled={disabled}
