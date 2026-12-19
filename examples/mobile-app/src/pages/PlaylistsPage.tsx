@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert, TextInput } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert, TextInput, Platform } from 'react-native';
 import { SpotifyService } from '../services/spotify';
 import { engineManager, ItemMetadata } from '../services/engineManager';
 import { sessionManager } from '../services/sessionManager';
@@ -21,11 +21,14 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
     const [shared, setShared] = React.useState<any[]>([]);
     const [engineMade, setEngineMade] = React.useState<any[]>([]);
     const [loading, setLoading] = React.useState(true);
+    const [refreshing, setRefreshing] = React.useState(false);
     const [selecting, setSelecting] = React.useState(false);
     const [targetK, setTargetK] = React.useState(20);
     const [tab, setTab] = React.useState<'owned' | 'shared' | 'engine'>('owned');
     const [searchQuery, setSearchQuery] = React.useState('');
     const [sessionInfo, setSessionInfo] = React.useState<Record<string, { stability: number; k: number }>>({});
+    const onAuthErrorRef = React.useRef(onAuthError);
+    onAuthErrorRef.current = onAuthError;
 
     const isAuthError = (err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err || '');
@@ -38,57 +41,62 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
         );
     };
 
-    React.useEffect(() => {
-        if (token) {
-            const load = async () => {
-                try {
-                    const user = await SpotifyService.getCurrentUser();
-                    const data = await SpotifyService.getPlaylists();
-                    const items = data.items || [];
-                    const mine = items.filter((p: any) => p.owner?.id === user.id);
-                    const engine = mine.filter((p: any) => typeof p.name === 'string' && p.name.includes(': Top '));
-                    const mineNonEngine = mine.filter((p: any) => !engine.includes(p));
-                    const notMine = items.filter((p: any) => p.owner?.id !== user.id);
-                    setOwned(mineNonEngine);
-                    setShared(notMine);
-                    setEngineMade(engine);
+    const loadPlaylists = React.useCallback(async (isRefresh = false) => {
+        if (!token) return;
+        if (isRefresh) setRefreshing(true);
+        else setLoading(true);
+        try {
+            const user = await SpotifyService.getCurrentUser();
+            const data = await SpotifyService.getPlaylists();
+            const items = data.items || [];
+            const mine = items.filter((p: any) => p.owner?.id === user.id);
+            const engine = mine.filter((p: any) => typeof p.name === 'string' && p.name.includes(': Top '));
+            const mineNonEngine = mine.filter((p: any) => !engine.includes(p));
+            const notMine = items.filter((p: any) => p.owner?.id !== user.id);
+            setOwned(mineNonEngine);
+            setShared(notMine);
+            setEngineMade(engine);
 
-                    const all = [...mineNonEngine, ...engine, ...notMine];
-                    const entries = await Promise.all(
-                        all.map(async (p: any) => {
-                            const meta = sessionManager.getSession(p.id);
-                            if (!meta) return null;
-                            const snapshot = StorageService.getJSON<any>(`engine_snapshot_${p.id}`);
-                            if (!snapshot) return null;
-                            try {
-                                const e = new Engine();
-                                e.loadSnapshot(snapshot);
-                                const stability = Math.round((e.status()?.stability || 0) * 100);
-                                const k = snapshot.config?.k ?? meta.targetK ?? 0;
-                                return [p.id, { stability, k }] as const;
-                            } catch {
-                                return null;
-                            }
-                        })
-                    );
-                    const map: Record<string, { stability: number; k: number }> = {};
-                    entries.forEach((e) => {
-                        if (e) map[e[0]] = e[1];
-                    });
-                    setSessionInfo(map);
-                } catch (err) {
-                    console.error('[PlaylistsPage] fetch error:', err);
-                    if (isAuthError(err)) {
-                        Alert.alert('Spotify disconnected', 'Please reconnect to Spotify.');
-                        onAuthError();
+            const all = [...mineNonEngine, ...engine, ...notMine];
+            const entries = await Promise.all(
+                all.map(async (p: any) => {
+                    const meta = sessionManager.getSession(p.id);
+                    if (!meta) return null;
+                    const snapshot = StorageService.getJSON<any>(`engine_snapshot_${p.id}`);
+                    if (!snapshot) return null;
+                    try {
+                        const e = new Engine();
+                        e.loadSnapshot(snapshot);
+                        const stability = Math.round((e.status()?.stability || 0) * 100);
+                        const k = snapshot.config?.k ?? meta.targetK ?? 0;
+                        return [p.id, { stability, k }] as const;
+                    } catch {
+                        return null;
                     }
-                } finally {
-                    setLoading(false);
-                }
-            };
-            load();
+                })
+            );
+            const map: Record<string, { stability: number; k: number }> = {};
+            entries.forEach((e) => {
+                if (e) map[e[0]] = e[1];
+            });
+            setSessionInfo(map);
+        } catch (err) {
+            console.error('[PlaylistsPage] fetch error:', err);
+            if (isAuthError(err)) {
+                Alert.alert('Spotify disconnected', 'Please reconnect to Spotify.');
+                onAuthErrorRef.current();
+            }
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
         }
     }, [token]);
+
+    React.useEffect(() => {
+        if (token) {
+            void loadPlaylists(false);
+        }
+    }, [token, loadPlaylists]);
 
     const startPlaylistSession = async (playlist: any, forceNew: boolean) => {
         setSelecting(true);
@@ -138,9 +146,21 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
         if (existing) {
             const trackTotal = playlist.tracks?.total ?? playlist.items?.total;
             const nextK = typeof trackTotal === 'number' ? Math.min(targetK, trackTotal) : targetK;
+            const message = `"${playlist.name}" already has a saved session (Top ${existing.k}, ${existing.stability}% stable).`;
+            if (Platform.OS === 'web') {
+                if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+                    const resume = window.confirm(
+                        `Saved session found\n\n${message}\n\nPress OK to Resume (Top ${existing.k}) or Cancel to Start Fresh (Top ${nextK}).`
+                    );
+                    void startPlaylistSession(playlist, !resume);
+                } else {
+                    void startPlaylistSession(playlist, false);
+                }
+                return;
+            }
             Alert.alert(
                 'Saved session found',
-                `"${playlist.name}" already has a saved session (Top ${existing.k}, ${existing.stability}% stable).`,
+                message,
                 [
                     { text: 'Cancel', style: 'cancel' },
                     {
@@ -270,6 +290,8 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
             <FlatList
                 data={activeList}
                 keyExtractor={(item) => item.id}
+                onRefresh={() => void loadPlaylists(true)}
+                refreshing={refreshing}
                 ListEmptyComponent={
                     <View style={styles.emptyBox}>
                         <Text style={styles.emptyText}>

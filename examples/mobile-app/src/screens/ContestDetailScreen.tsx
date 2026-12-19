@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ActivityIndicator, Alert, Share, ScrollView, Im
 import { useRouter } from 'expo-router';
 import { socialApi, ContestMeta, RankedTrack, TrackMeta } from '../services/socialApi';
 import { myContestsStore } from '../services/myContests';
+import { confirmAction } from '../utils/confirm';
 import { useSpotifyAuth } from '../services/spotifyAuth';
 import { useContestVoting } from '../hooks/useContestVoting';
 import { useSpotifyUser } from '../hooks/useSpotifyUser';
@@ -20,7 +21,7 @@ interface ContestDetailScreenProps {
 
 export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
     const router = useRouter();
-    const { token, promptAsync } = useSpotifyAuth();
+    const { token, initialized, promptAsync, ready } = useSpotifyAuth();
     const { userId, loading: userLoading, error: userError, refetch: refetchSpotifyUser } = useSpotifyUser();
     const { currentPair, pairMeta: serverPairMeta, loading: voteLoading, done, error: voteError, vote, pendingCount } = useContestVoting(contestId, userId);
 
@@ -46,10 +47,10 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
 
     const handleContestVote = async (strength: number) => {
         setSliderValue(0);
-        if (Math.abs(strength) >= 0.1) {
+        const recorded = await vote(strength);
+        if (recorded) {
             setVotesCast(v => v + 1);
         }
-        await vote(strength);
     };
 
     // Load contest metadata and check ownership
@@ -95,29 +96,26 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
         }
     };
 
-    const handleClose = () => {
-        Alert.alert(
-            'Close Contest',
-            'This stops all voting permanently. You can still view results. Continue?',
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Close Contest', style: 'destructive', onPress: async () => {
-                        setClosing(true);
-                        try {
-                            await socialApi.closeContest(contestId);
-                            setContest(prev => prev ? { ...prev, status: 'locked' } : prev);
-                            await myContestsStore.setClosed(contestId);
-                            loadResults();
-                        } catch (e) {
-                            Alert.alert('Failed to close', e instanceof Error ? e.message : 'Unknown error');
-                        } finally {
-                            setClosing(false);
-                        }
-                    }
-                },
-            ]
-        );
+    const handleClose = async () => {
+        const confirmed = await confirmAction({
+            title: 'Close Contest',
+            message: 'This stops all voting permanently. You can still view results. Continue?',
+            confirmText: 'Close Contest',
+            cancelText: 'Cancel',
+            destructive: true,
+        });
+        if (!confirmed) return;
+        setClosing(true);
+        try {
+            await socialApi.closeContest(contestId);
+            setContest(prev => prev ? { ...prev, status: 'locked' } : prev);
+            await myContestsStore.setClosed(contestId);
+            loadResults();
+        } catch (e) {
+            Alert.alert('Failed to close', e instanceof Error ? e.message : 'Unknown error');
+        } finally {
+            setClosing(false);
+        }
     };
 
     const loadResults = React.useCallback(async () => {
@@ -159,6 +157,19 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
     const highlightedSide: 'a' | 'b' | null =
         sliderValue <= -0.1 ? 'a' : sliderValue >= 0.1 ? 'b' : null;
 
+    if (!initialized) {
+        return (
+            <Screen>
+                <View style={styles.navBar}>
+                    <Button label="← Back" onPress={goBack} kind="secondary" style={styles.backBtn} />
+                </View>
+                <View style={styles.centered}>
+                    <ActivityIndicator size="large" color={theme.colors.accent} />
+                </View>
+            </Screen>
+        );
+    }
+
     // Not logged in
     if (!token) {
         return (
@@ -169,7 +180,7 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
                 <View style={styles.centered}>
                     <Text style={styles.emptyText}>Connect Spotify to vote</Text>
                     <View style={styles.gap} />
-                    <Button label="Connect Spotify" onPress={() => promptAsync()} />
+                    <Button label="Connect Spotify" onPress={() => promptAsync()} disabled={!ready} />
                 </View>
             </Screen>
         );

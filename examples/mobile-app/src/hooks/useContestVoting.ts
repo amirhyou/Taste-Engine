@@ -9,6 +9,7 @@ const TIE_BAND = 0.1;
 
 export function useContestVoting(contestId: string, userId: string | null) {
     const voteInFlight = React.useRef(false);
+    const drainingRef = React.useRef(false);
     const [currentPair, setCurrentPair] = React.useState<[string, string] | null>(null);
     const [pairMeta, setPairMeta] = React.useState<{ a: TrackMeta | null; b: TrackMeta | null } | null>(null);
     const [loading, setLoading] = React.useState(false);
@@ -29,6 +30,7 @@ export function useContestVoting(contestId: string, userId: string | null) {
         const init = async () => {
             setLoading(true);
             setError(null);
+            setDone(false);
             try {
                 const result = await socialApi.getNextPair(contestId, userId);
                 if (cancelled) return;
@@ -49,33 +51,43 @@ export function useContestVoting(contestId: string, userId: string | null) {
 
     // Drain the persisted vote queue when connectivity is restored
     React.useEffect(() => {
+        let mounted = true;
         const drainQueue = async () => {
-            const pending = voteQueue.getQueue();
-            for (const item of pending) {
-                try {
-                    await retryWithBackoff(() =>
-                        socialApi.voteInContest(item.contestId, item.payload)
-                    );
-                    voteQueue.remove(item.id);
-                    setPendingCount(voteQueue.getPendingCount());
-                } catch {
-                    voteQueue.incrementRetry(item.id);
+            if (drainingRef.current) return;
+            drainingRef.current = true;
+            try {
+                const pending = voteQueue.getQueue();
+                for (const item of pending) {
+                    try {
+                        await retryWithBackoff(() =>
+                            socialApi.voteInContest(item.contestId, item.payload)
+                        );
+                        voteQueue.remove(item.id);
+                        if (mounted) setPendingCount(voteQueue.getPendingCount());
+                    } catch {
+                        voteQueue.incrementRetry(item.id);
+                    }
                 }
+            } finally {
+                drainingRef.current = false;
             }
         };
         const unsubscribe = NetInfo.addEventListener(state => {
-            if (state.isConnected && state.isInternetReachable) {
-                drainQueue();
+            if (state.isConnected && state.isInternetReachable !== false) {
+                void drainQueue();
             }
         });
-        return () => unsubscribe();
+        return () => {
+            mounted = false;
+            unsubscribe();
+        };
     }, []);
 
-    const vote = async (strength: number) => {
-        if (!currentPair || !userId || voteInFlight.current) return;
+    const vote = async (strength: number): Promise<boolean> => {
+        if (!currentPair || !userId || voteInFlight.current) return false;
         if (Math.abs(strength) < TIE_BAND) {
             setError('Slide further left or right to pick a winner.');
-            return;
+            return false;
         }
         const choice = strength < 0 ? 0 : 1;
         voteInFlight.current = true;
@@ -99,6 +111,7 @@ export function useContestVoting(contestId: string, userId: string | null) {
             voteInFlight.current = false;
             setLoading(false);
         }
+        return true;
     };
 
     return { currentPair, pairMeta, loading, done, error, vote, pendingCount };

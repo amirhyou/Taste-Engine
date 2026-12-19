@@ -1,24 +1,19 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, Alert } from 'react-native';
+import { View, Text, StyleSheet, Image, ActivityIndicator } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSpotifyAuth } from '@/src/services/spotifyAuth';
-import { SpotifyService } from '@/src/services/spotify';
+import { useSpotifyUser } from '@/src/hooks/useSpotifyUser';
 import { sessionManager } from '@/src/services/sessionManager';
 import { engineManager } from '@/src/services/engineManager';
+import { confirmAction } from '@/src/utils/confirm';
 import { Button } from '@/src/components/ui/Button';
 import { Screen } from '@/src/components/ui/Screen';
 import { theme } from '@/src/theme';
 
-interface SpotifyProfile {
-    displayName: string;
-    email?: string;
-    avatarUrl?: string;
-}
-
 export default function SpotifyTab() {
-    const { token, promptAsync, logout } = useSpotifyAuth();
+    const { token, initialized, promptAsync, logout, ready } = useSpotifyAuth();
+    const { profile } = useSpotifyUser();
     const connected = !!token;
-    const [profile, setProfile] = React.useState<SpotifyProfile | null>(null);
     const [sessionCount, setSessionCount] = React.useState(0);
 
     const refreshSessions = React.useCallback(() => {
@@ -29,46 +24,20 @@ export default function SpotifyTab() {
         refreshSessions();
     }, [refreshSessions]));
 
-    React.useEffect(() => {
-        if (!token) {
-            setProfile(null);
-            return;
-        }
-        let cancelled = false;
-        SpotifyService.getCurrentUser()
-            .then((user: any) => {
-                if (cancelled || !user) return;
-                setProfile({
-                    displayName: user.display_name || user.id || 'Spotify User',
-                    email: user.email,
-                    avatarUrl: user.images?.[0]?.url,
-                });
-            })
-            .catch(() => {
-                if (!cancelled) setProfile(null);
-            });
-        return () => { cancelled = true; };
-    }, [token]);
-
-    const handleClearSessions = () => {
+    const handleClearSessions = async () => {
         if (sessionCount === 0) return;
-        Alert.alert(
-            'Clear saved sessions',
-            `This will delete all ${sessionCount} saved ranking ${sessionCount === 1 ? 'session' : 'sessions'} stored on this device. Your Spotify playlists will not be affected.`,
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Clear All',
-                    style: 'destructive',
-                    onPress: async () => {
-                        const all = sessionManager.getAllSessions();
-                        all.forEach(s => sessionManager.deleteSession(s.playlistId));
-                        await engineManager.clearSession();
-                        refreshSessions();
-                    },
-                },
-            ]
-        );
+        const confirmed = await confirmAction({
+            title: 'Clear saved sessions',
+            message: `This will delete all ${sessionCount} saved ranking ${sessionCount === 1 ? 'session' : 'sessions'} stored on this device. Your Spotify playlists will not be affected.`,
+            confirmText: 'Clear All',
+            cancelText: 'Cancel',
+            destructive: true,
+        });
+        if (!confirmed) return;
+        const all = sessionManager.getAllSessions();
+        all.forEach(s => sessionManager.deleteSession(s.playlistId));
+        await engineManager.clearSession();
+        refreshSessions();
     };
 
     return (
@@ -78,45 +47,55 @@ export default function SpotifyTab() {
             </View>
             <View style={styles.body}>
                 <View style={styles.card}>
-                    <View style={styles.statusRow}>
-                        {connected && profile?.avatarUrl ? (
-                            <Image source={{ uri: profile.avatarUrl }} style={styles.avatar} />
-                        ) : (
-                            <View style={[styles.dot, connected ? styles.dotOn : styles.dotOff]} />
-                        )}
-                        <View style={styles.profileTexts}>
-                            <Text style={styles.statusText}>
-                                {connected
-                                    ? (profile?.displayName ?? 'Connected')
-                                    : 'Not connected'}
-                            </Text>
-                            {connected && profile?.email ? (
-                                <Text style={styles.emailText} numberOfLines={1}>{profile.email}</Text>
-                            ) : null}
-                        </View>
-                    </View>
-                    <Text style={styles.caption}>
-                        {connected
-                            ? 'Your Spotify account is linked. You can rank playlists and export results.'
-                            : 'Connect your Spotify account to get started.'}
-                    </Text>
-                    <View style={styles.gap} />
-                    {connected ? (
-                        <View style={styles.btnRow}>
-                            <Button
-                                label="Disconnect"
-                                onPress={logout}
-                                kind="secondary"
-                                style={styles.btnHalf}
-                            />
-                            <Button
-                                label="Reconnect"
-                                onPress={() => promptAsync()}
-                                style={styles.btnHalf}
-                            />
+                    {!initialized ? (
+                        <View style={styles.statusRow}>
+                            <ActivityIndicator size="small" color={theme.colors.accent} />
+                            <Text style={styles.statusText}>Checking connection...</Text>
                         </View>
                     ) : (
-                        <Button label="Connect Spotify" onPress={() => promptAsync()} />
+                        <>
+                            <View style={styles.statusRow}>
+                                {connected && profile?.avatarUrl ? (
+                                    <Image source={{ uri: profile.avatarUrl }} style={styles.avatar} />
+                                ) : (
+                                    <View style={[styles.dot, connected ? styles.dotOn : styles.dotOff]} />
+                                )}
+                                <View style={styles.profileTexts}>
+                                    <Text style={styles.statusText}>
+                                        {connected
+                                            ? (profile?.displayName ?? 'Connected')
+                                            : 'Not connected'}
+                                    </Text>
+                                    {connected && profile?.email ? (
+                                        <Text style={styles.emailText} numberOfLines={1}>{profile.email}</Text>
+                                    ) : null}
+                                </View>
+                            </View>
+                            <Text style={styles.caption}>
+                                {connected
+                                    ? 'Your Spotify account is linked. You can rank playlists and export results.'
+                                    : 'Connect your Spotify account to get started.'}
+                            </Text>
+                            <View style={styles.gap} />
+                            {connected ? (
+                                <View style={styles.btnRow}>
+                                    <Button
+                                        label="Disconnect"
+                                        onPress={logout}
+                                        kind="secondary"
+                                        style={styles.btnHalf}
+                                    />
+                                    <Button
+                                        label="Reconnect"
+                                        onPress={() => promptAsync()}
+                                        disabled={!ready}
+                                        style={styles.btnHalf}
+                                    />
+                                </View>
+                            ) : (
+                                <Button label="Connect Spotify" onPress={() => promptAsync()} disabled={!ready} />
+                            )}
+                        </>
                     )}
                 </View>
 

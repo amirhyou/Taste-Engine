@@ -16,7 +16,7 @@ import { theme } from '../theme';
 
 export function ContestHubScreen() {
     const router = useRouter();
-    const { token, promptAsync } = useSpotifyAuth();
+    const { token, initialized, promptAsync, ready } = useSpotifyAuth();
     const [contests, setContests] = React.useState<ContestMeta[]>([]);
     const [discoverLoading, setDiscoverLoading] = React.useState(true);
     const [discoverError, setDiscoverError] = React.useState<string | null>(null);
@@ -80,11 +80,15 @@ export function ContestHubScreen() {
                 <Text style={styles.title}>Contests</Text>
             </View>
 
-            {!token ? (
+            {!initialized ? (
+                <View style={styles.connectBox}>
+                    <ActivityIndicator size="small" color={theme.colors.accent} />
+                </View>
+            ) : !token ? (
                 <View style={styles.connectBox}>
                     <Text style={styles.emptyText}>Connect Spotify to create contests</Text>
                     <View style={styles.gap} />
-                    <Button label="Connect Spotify" onPress={() => promptAsync()} />
+                    <Button label="Connect Spotify" onPress={() => promptAsync()} disabled={!ready} />
                 </View>
             ) : (
                 <Button

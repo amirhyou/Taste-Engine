@@ -12,6 +12,7 @@ interface ListItemProps {
     style?: ViewStyle;
     onPlayPress?: () => void;
     canPlay?: boolean;
+    isPlaying?: boolean;
 }
 
 export function ListItem({
@@ -24,6 +25,7 @@ export function ListItem({
     style,
     onPlayPress,
     canPlay,
+    isPlaying = false,
 }: ListItemProps) {
     const notify = (msg: string) => {
         if (Platform.OS === 'web' && typeof (globalThis as any).alert === 'function') {
@@ -58,9 +60,17 @@ export function ListItem({
                             }
                         }}
                         hitSlop={12}
-                        style={[styles.playBtn, !isPlayable && styles.playBtnDisabled]}
+                        accessibilityRole="button"
+                        accessibilityLabel={isPlaying ? `Stop preview of ${title}` : `Play preview of ${title}`}
+                        style={[
+                            styles.playBtn,
+                            isPlaying && styles.playBtnActive,
+                            !isPlayable && styles.playBtnDisabled,
+                        ]}
                     >
-                        <Text style={[styles.playText, !isPlayable && styles.playTextDisabled]}>▶</Text>
+                        <Text style={[styles.playText, !isPlayable && styles.playTextDisabled]}>
+                            {isPlaying ? '■' : '▶'}
+                        </Text>
                     </Pressable>
                 ) : null}
                 {trailing}
@@ -139,6 +149,9 @@ const styles = StyleSheet.create({
     },
     playBtnDisabled: {
         backgroundColor: theme.colors.surfaceSubtle,
+    },
+    playBtnActive: {
+        backgroundColor: '#FFFFFF',
     },
     playText: {
         color: theme.colors.accentText,

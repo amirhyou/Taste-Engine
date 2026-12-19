@@ -14,12 +14,17 @@ export function Header({ title, leftIcon, onLeftPress, right }: HeaderProps) {
         <View style={styles.wrapper}>
             <View style={styles.side}>
                 {leftIcon ? (
-                    <TouchableOpacity onPress={onLeftPress} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                    <TouchableOpacity
+                        onPress={onLeftPress}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Go back"
+                    >
                         {leftIcon}
                     </TouchableOpacity>
                 ) : null}
             </View>
-            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.title} numberOfLines={1}>{title}</Text>
             <View style={styles.side}>{right}</View>
         </View>
     );
@@ -37,7 +42,9 @@ const styles = StyleSheet.create({
     side: { minWidth: 32, alignItems: 'flex-start' },
     title: {
         ...theme.typography.title,
+        flex: 1,
         fontSize: 20,
         textAlign: 'center',
+        marginHorizontal: theme.spacing(2),
     },
 });

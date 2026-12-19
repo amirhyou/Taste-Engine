@@ -8,7 +8,6 @@ export class SessionManager {
     private index: Record<string, SessionMeta> = {};
 
     constructor() {
-        this.index = StorageService.getJSON<Record<string, SessionMeta>>(SESSION_INDEX_KEY) || {};
         this.index = StorageService.getValidatedJSON(SESSION_INDEX_KEY, SessionIndexSchema) ?? {};
     }
 

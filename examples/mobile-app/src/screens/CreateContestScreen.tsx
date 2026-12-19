@@ -22,7 +22,7 @@ interface CreatedState {
 
 export function CreateContestScreen() {
     const router = useRouter();
-    const { token, promptAsync } = useSpotifyAuth();
+    const { token, initialized, promptAsync, ready } = useSpotifyAuth();
     const [phase, setPhase] = React.useState<Phase>('pick');
     const [picked, setPicked] = React.useState<PickedPlaylist | null>(null);
     const [title, setTitle] = React.useState('');
@@ -108,6 +108,19 @@ export function CreateContestScreen() {
 
     // Phase: pick playlist
     if (phase === 'pick') {
+        if (!initialized) {
+            return (
+                <Screen>
+                    <View style={styles.header}>
+                        <Button label="← Back" onPress={() => router.back()} kind="secondary" style={styles.backBtn} />
+                        <Text style={styles.title}>New Contest</Text>
+                    </View>
+                    <View style={styles.centered}>
+                        <ActivityIndicator size="large" color={theme.colors.accent} />
+                    </View>
+                </Screen>
+            );
+        }
         if (!token) {
             return (
                 <Screen>
@@ -118,7 +131,7 @@ export function CreateContestScreen() {
                     <View style={styles.centered}>
                         <Text style={styles.bodyText}>Connect Spotify to pick a playlist</Text>
                         <View style={styles.gap} />
-                        <Button label="Connect Spotify" onPress={() => promptAsync()} />
+                        <Button label="Connect Spotify" onPress={() => promptAsync()} disabled={!ready} />
                     </View>
                 </Screen>
             );

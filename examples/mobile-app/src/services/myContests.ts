@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { SavedContestListSchema } from '../schemas';
+import { StorageService } from './storage';
 
 const KEY = 'tastify_my_contests';
 
@@ -13,27 +14,32 @@ export interface SavedContest {
     createdAt: number;
 }
 
-async function load(): Promise<SavedContest[]> {
+let migrationAttempted = false;
+
+async function migrateFromSecureStoreIfNeeded(): Promise<void> {
+    if (migrationAttempted || Platform.OS === 'web') return;
+    migrationAttempted = true;
     try {
-        const raw = Platform.OS === 'web'
-            ? localStorage.getItem(KEY)
-            : await SecureStore.getItemAsync(KEY);
-        if (!raw) return [];
-        const parsed = SavedContestListSchema.safeParse(JSON.parse(raw));
-        if (!parsed.success) return [];
-        return parsed.data;
+        if (StorageService.get(KEY) !== undefined) return;
+        const legacyRaw = await SecureStore.getItemAsync(KEY);
+        if (!legacyRaw) return;
+        const parsed = SavedContestListSchema.safeParse(JSON.parse(legacyRaw));
+        if (parsed.success) {
+            StorageService.setJSON(KEY, parsed.data);
+        }
+        await SecureStore.deleteItemAsync(KEY).catch(() => {});
     } catch {
-        return [];
+        // Ignore legacy migration failures so normal storage continues to work.
     }
 }
 
-async function save(items: SavedContest[]): Promise<void> {
-    const raw = JSON.stringify(items);
-    if (Platform.OS === 'web') {
-        localStorage.setItem(KEY, raw);
-    } else {
-        await SecureStore.setItemAsync(KEY, raw);
-    }
+async function load(): Promise<SavedContest[]> {
+    await migrateFromSecureStoreIfNeeded();
+    return StorageService.getValidatedJSON(KEY, SavedContestListSchema) ?? [];
+}
+
+function save(items: SavedContest[]): void {
+    StorageService.setJSON(KEY, items);
 }
 
 export const myContestsStore = {
@@ -45,7 +51,7 @@ export const myContestsStore = {
     async add(contest: Omit<SavedContest, 'createdAt'>): Promise<void> {
         const items = await load();
         items.push({ ...contest, createdAt: Date.now() });
-        await save(items);
+        save(items);
     },
 
     async setPublished(id: string, published: boolean): Promise<void> {
@@ -53,7 +59,7 @@ export const myContestsStore = {
         const idx = items.findIndex(c => c.id === id);
         if (idx !== -1) {
             items[idx].published = published;
-            await save(items);
+            save(items);
         }
     },
 
@@ -63,7 +69,7 @@ export const myContestsStore = {
         if (idx !== -1) {
             items[idx].closed = true;
             items[idx].published = false;
-            await save(items);
+            save(items);
         }
     },
 };

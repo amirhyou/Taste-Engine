@@ -27,8 +27,12 @@ export const SpotifyExportService = {
 
         const target = existing ?? await SpotifyService.createPlaylist('me', playlistName);
 
-        // 3. Add tracks (append in order; playlist is usually empty/new)
-        await SpotifyService.updatePlaylistTracks(target.id, uris);
+        // 3. Replace tracks if reusing an existing playlist, or add to newly created playlist
+        if (existing) {
+            await SpotifyService.replacePlaylistTracks(target.id, uris);
+        } else {
+            await SpotifyService.updatePlaylistTracks(target.id, uris);
+        }
 
         return target;
     }

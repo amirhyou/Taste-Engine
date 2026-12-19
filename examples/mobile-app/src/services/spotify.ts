@@ -109,7 +109,17 @@ async function fetchWithAuth(path: string, options: RequestInit = {}, allowRetry
 
 export const SpotifyService = {
     getPlaylists: async () => {
-        return fetchWithAuth('/me/playlists');
+        const items: any[] = [];
+        let page = await fetchWithAuth('/me/playlists?limit=50');
+        if (Array.isArray(page?.items)) items.push(...page.items);
+        let nextUrl: string | null = page?.next ?? null;
+        while (nextUrl) {
+            const path = nextUrl.replace('https://api.spotify.com/v1', '');
+            const nextPage = await fetchWithAuth(path);
+            if (Array.isArray(nextPage?.items)) items.push(...nextPage.items);
+            nextUrl = nextPage?.next ?? null;
+        }
+        return { ...page, items, next: null };
     },
 
     getPlaylistTracks: async (playlistId: string) => {
@@ -146,6 +156,33 @@ export const SpotifyService = {
         const batches = chunk(uris, 100);
 
         for (let i = 0; i < batches.length; i++) {
+            await fetchWithAuth(`/playlists/${playlistId}/items`, {
+                method: 'POST',
+                body: JSON.stringify({ uris: batches[i], position: i * 100 }),
+            });
+        }
+    },
+
+    /**
+     * Replaces all tracks in an existing playlist (avoids duplicates on re-export).
+     * Uses PUT for the first batch (up to 100 URIs) and POST for any remaining batches.
+     */
+    replacePlaylistTracks: async (playlistId: string, uris: string[]) => {
+        if (uris.length === 0) {
+            await fetchWithAuth(`/playlists/${playlistId}/items`, {
+                method: 'PUT',
+                body: JSON.stringify({ uris: [] }),
+            });
+            return;
+        }
+
+        const batches = chunk(uris, 100);
+        await fetchWithAuth(`/playlists/${playlistId}/items`, {
+            method: 'PUT',
+            body: JSON.stringify({ uris: batches[0] }),
+        });
+
+        for (let i = 1; i < batches.length; i++) {
             await fetchWithAuth(`/playlists/${playlistId}/items`, {
                 method: 'POST',
                 body: JSON.stringify({ uris: batches[i], position: i * 100 }),

@@ -14,7 +14,14 @@ interface PreviewPageProps {
 
 export function PreviewPage({ title, tracks }: PreviewPageProps) {
     const [items, setItems] = React.useState<ItemMetadata[]>(tracks);
+    const [playingUrl, setPlayingUrl] = React.useState<string | null>(null);
     const previewFallbackLimit = 20;
+
+    React.useEffect(() => {
+        return () => {
+            void audioPreview.stop();
+        };
+    }, []);
 
     React.useEffect(() => {
         setItems(tracks);
@@ -54,8 +61,15 @@ export function PreviewPage({ title, tracks }: PreviewPageProps) {
             return;
         }
         try {
-            await audioPreview.play(url);
+            if (playingUrl === url) {
+                await audioPreview.stop();
+                setPlayingUrl(null);
+            } else {
+                await audioPreview.play(url);
+                setPlayingUrl(url);
+            }
         } catch (err) {
+            setPlayingUrl(null);
             Alert.alert('Playback failed', err instanceof Error ? err.message : 'Unknown error');
         }
     };
@@ -68,8 +82,9 @@ export function PreviewPage({ title, tracks }: PreviewPageProps) {
                     title={`${idx + 1}. ${t.name}`}
                     subtitle={t.artist || 'Unknown artist'}
                     imageUrl={t.imageUrl}
-                    onPlayPress={() => handlePlay((t as any).previewUrl)}
-                    canPlay={!!(t as any).previewUrl}
+                    onPlayPress={() => handlePlay(t.previewUrl)}
+                    canPlay={!!t.previewUrl}
+                    isPlaying={!!t.previewUrl && playingUrl === t.previewUrl}
                 />
             ))}
             {items.length === 0 && <Text style={styles.text}>No tracks available.</Text>}

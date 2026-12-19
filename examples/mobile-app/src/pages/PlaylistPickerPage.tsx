@@ -37,7 +37,10 @@ export function PlaylistPickerPage({ token, onSelected, onAuthError }: PlaylistP
     const [tab, setTab] = React.useState<TabKey>('owned');
     const [searchQuery, setSearchQuery] = React.useState('');
     const [loading, setLoading] = React.useState(true);
+    const [refreshing, setRefreshing] = React.useState(false);
     const [selecting, setSelecting] = React.useState(false);
+    const onAuthErrorRef = React.useRef(onAuthError);
+    onAuthErrorRef.current = onAuthError;
 
     const isAuthError = (err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err || '');
@@ -46,23 +49,28 @@ export function PlaylistPickerPage({ token, onSelected, onAuthError }: PlaylistP
             lower.includes('expired') || lower.includes('session');
     };
 
+    const loadPlaylists = React.useCallback(async (isRefresh = false) => {
+        if (!token) return;
+        if (isRefresh) setRefreshing(true);
+        else setLoading(true);
+        try {
+            const user = await SpotifyService.getCurrentUser();
+            const data = await SpotifyService.getPlaylists();
+            const items: any[] = data.items || [];
+            setOwned(items.filter((p: any) => p.owner?.id === user.id));
+            setFollowed(items.filter((p: any) => p.owner?.id !== user.id));
+        } catch (err) {
+            if (isAuthError(err)) { Alert.alert('Spotify disconnected', 'Please reconnect.'); onAuthErrorRef.current(); }
+        } finally {
+            setLoading(false);
+            setRefreshing(false);
+        }
+    }, [token]);
+
     React.useEffect(() => {
         if (!token) return;
-        const load = async () => {
-            try {
-                const user = await SpotifyService.getCurrentUser();
-                const data = await SpotifyService.getPlaylists();
-                const items: any[] = data.items || [];
-                setOwned(items.filter((p: any) => p.owner?.id === user.id));
-                setFollowed(items.filter((p: any) => p.owner?.id !== user.id));
-            } catch (err) {
-                if (isAuthError(err)) { Alert.alert('Spotify disconnected', 'Please reconnect.'); onAuthError(); }
-            } finally {
-                setLoading(false);
-            }
-        };
-        load();
-    }, [token]);
+        void loadPlaylists(false);
+    }, [token, loadPlaylists]);
 
     const handleSelect = async (playlist: any) => {
         setSelecting(true);
@@ -161,6 +169,8 @@ export function PlaylistPickerPage({ token, onSelected, onAuthError }: PlaylistP
                 <FlatList
                     data={items}
                     keyExtractor={(item) => item.id}
+                    onRefresh={() => void loadPlaylists(true)}
+                    refreshing={refreshing}
                     renderItem={({ item }) => (
                         <ListItem
                             title={item.name}

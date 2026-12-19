@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { useSpotifyAuth } from '../services/spotifyAuth';
 import { PairStack } from '../components/PairStack';
@@ -16,7 +16,7 @@ import ResultScreen from './ResultScreen';
 import { AppShell } from '../layout/AppShell';
 
 export default function VotingScreen() {
-    const { token, promptAsync } = useSpotifyAuth();
+    const { token, initialized, promptAsync, ready } = useSpotifyAuth();
     const [view, setView] = React.useState<'picker' | 'voter' | 'results'>('picker');
     const [pair, setPair] = React.useState<any>(null);
     const [stability, setStability] = React.useState(0);
@@ -49,7 +49,7 @@ export default function VotingScreen() {
 
     React.useEffect(() => {
         const unsub = NetInfo.addEventListener(state => {
-            setIsOffline(!(state.isConnected && state.isInternetReachable));
+            setIsOffline(state.isConnected === false || state.isInternetReachable === false);
         });
         return () => unsub();
     }, []);
@@ -127,13 +127,23 @@ export default function VotingScreen() {
         }
     };
 
+    if (!initialized) {
+        return (
+            <Screen>
+                <View style={styles.centered}>
+                    <ActivityIndicator size="large" color={theme.colors.accent} />
+                </View>
+            </Screen>
+        );
+    }
+
     if (!token) {
         return (
             <Screen>
                 <View style={styles.centered}>
                     <Text style={styles.connectTitle}>Tastify</Text>
                     <Text style={styles.connectSubtitle}>Rank your music with AI-powered pairwise voting</Text>
-                    <Button label="Connect Spotify" onPress={() => promptAsync()} style={styles.connectBtn} />
+                    <Button label="Connect Spotify" onPress={() => promptAsync()} disabled={!ready} style={styles.connectBtn} />
                 </View>
             </Screen>
         );

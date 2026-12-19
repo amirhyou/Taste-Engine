@@ -15,7 +15,7 @@ interface ResultScreenProps {
 }
 
 export default function ResultScreen({ onRestart }: ResultScreenProps) {
-    const { promptAsync, logout } = useSpotifyAuth();
+    const { promptAsync, logout, ready } = useSpotifyAuth();
     const [exporting, setExporting] = React.useState(false);
     const [result, setResult] = React.useState<{ success: boolean; url?: string; message?: string } | null>(null);
     const [topK, setTopK] = React.useState<ItemMetadata[]>([]);
@@ -127,6 +127,7 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
                         <Button
                             label="Reconnect Spotify"
                             onPress={async () => { await logout(); promptAsync(); }}
+                            disabled={!ready}
                         />
                     </View>
                 )}

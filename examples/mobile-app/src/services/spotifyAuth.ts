@@ -17,8 +17,51 @@ const SCOPES = [
     'playlist-modify-private',
 ];
 
+interface AuthState {
+    token: string | null;
+    initialized: boolean;
+}
+
+let authState: AuthState = { token: null, initialized: false };
+let initPromise: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+function setAuthState(next: AuthState) {
+    authState = next;
+    listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+    listeners.add(listener);
+    return () => {
+        listeners.delete(listener);
+    };
+}
+
+function getSnapshot(): AuthState {
+    return authState;
+}
+
+function ensureAuthInitialized(): Promise<void> {
+    if (!initPromise) {
+        initPromise = AuthStorage.getToken('spotify_access_token')
+            .then((t) => {
+                // Only apply initial load if auth state wasn't already updated (e.g. by login/logout).
+                if (!authState.initialized) {
+                    setAuthState({ token: t ?? null, initialized: true });
+                }
+            })
+            .catch(() => {
+                if (!authState.initialized) {
+                    setAuthState({ token: null, initialized: true });
+                }
+            });
+    }
+    return initPromise;
+}
+
 export function useSpotifyAuth() {
-    const [token, setToken] = React.useState<string | null>(null);
+    const { token, initialized } = React.useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
     const isExpoGo = Constants.appOwnership === 'expo';
     const useProxy = Platform.OS !== 'web' && isExpoGo;
     const redirectUri = Platform.OS === 'web'
@@ -78,7 +121,7 @@ export function useSpotifyAuth() {
                     if (data.refresh_token) {
                         await AuthStorage.saveToken('spotify_refresh_token', data.refresh_token);
                     }
-                    setToken(data.access_token);
+                    setAuthState({ token: data.access_token, initialized: true });
                     return;
                 }
                 const msg =
@@ -101,20 +144,18 @@ export function useSpotifyAuth() {
     }, [response, request, redirectUri]);
 
     React.useEffect(() => {
-        // Initial load: check for existing token
-        AuthStorage.getToken('spotify_access_token').then((t) => {
-            if (t) setToken(t);
-        });
+        void ensureAuthInitialized();
     }, []);
 
     const logout = async () => {
         await AuthStorage.deleteToken('spotify_access_token');
         await AuthStorage.deleteToken('spotify_refresh_token');
-        setToken(null);
+        setAuthState({ token: null, initialized: true });
     };
 
     return {
         token,
+        initialized,
         promptAsync: () => promptAsync(),
         logout,
         ready: !!request,
