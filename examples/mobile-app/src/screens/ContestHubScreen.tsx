@@ -3,8 +3,7 @@ import {
     View, Text, StyleSheet, FlatList, TextInput, ActivityIndicator,
     TouchableOpacity, Alert,
 } from 'react-native';
-import { useRouter } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { socialApi, ContestMeta } from '../services/socialApi';
 import { myContestsStore, SavedContest } from '../services/myContests';
 import { useSpotifyAuth } from '../services/spotifyAuth';

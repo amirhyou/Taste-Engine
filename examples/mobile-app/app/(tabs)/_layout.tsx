@@ -20,7 +20,7 @@ export default function TabsLayout() {
                 options={{
                     title: 'Sessions',
                     tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="musical-notes" size={size} color={color} />
+                        <Ionicons name="musical-notes" size={size} color={color as any} />
                     ),
                 }}
             />
@@ -29,7 +29,7 @@ export default function TabsLayout() {
                 options={{
                     title: 'Contests',
                     tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="trophy" size={size} color={color} />
+                        <Ionicons name="trophy" size={size} color={color as any} />
                     ),
                 }}
             />
@@ -38,7 +38,7 @@ export default function TabsLayout() {
                 options={{
                     title: 'Spotify',
                     tabBarIcon: ({ color, size }) => (
-                        <Ionicons name="person-circle" size={size} color={color} />
+                        <Ionicons name="person-circle" size={size} color={color as any} />
                     ),
                 }}
             />

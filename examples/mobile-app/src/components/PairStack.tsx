@@ -1,8 +1,20 @@
 import React from 'react';
-import { View, Text, Image, StyleSheet, TouchableOpacity, Pressable, ActivityIndicator } from 'react-native';
+import {
+    View,
+    Text,
+    Image,
+    StyleSheet,
+    TouchableOpacity,
+    Pressable,
+    ActivityIndicator,
+    Alert,
+    Platform,
+    useWindowDimensions,
+} from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { ItemMetadata } from '../services/engineManager';
 import { usePreviewPlayer, useResolvedPreviewUrl } from '../hooks/usePreviewPlayer';
+import { ExplicitBadge, OpenSpotifyLink } from './ui/SpotifyAttribution';
 import { theme } from '../theme';
 
 interface PairStackProps {
@@ -12,6 +24,21 @@ interface PairStackProps {
     onSelectA?: () => void;
     onSelectB?: () => void;
     disabled?: boolean;
+}
+
+function showFullMetadata(item: ItemMetadata) {
+    const details = [
+        item.name,
+        item.artist ? `Artist: ${item.artist}` : null,
+        item.album ? `Album: ${item.album}` : null,
+    ]
+        .filter(Boolean)
+        .join('\n');
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
+        window.alert(details);
+        return;
+    }
+    Alert.alert('Track details', details);
 }
 
 const TrackCard: React.FC<{
@@ -24,7 +51,8 @@ const TrackCard: React.FC<{
     onPlayToggle: (item: ItemMetadata) => void;
     onPress?: () => void;
     disabled?: boolean;
-}> = ({ item, animKey, isHighlighted, isDimmed, isPlaying, isLoading, onPlayToggle, onPress, disabled }) => {
+    artRadius: number;
+}> = ({ item, animKey, isHighlighted, isDimmed, isPlaying, isLoading, onPlayToggle, onPress, disabled, artRadius }) => {
     const { url: resolvedUrl, resolving } = useResolvedPreviewUrl({
         name: item.name,
         artist: item.artist,
@@ -49,36 +77,61 @@ const TrackCard: React.FC<{
                 isDimmed && styles.cardDimmed,
             ]}
         >
-            <View>
-                {item.imageUrl ? (
-                    <Image source={{ uri: item.imageUrl }} style={styles.albumArt} />
-                ) : (
-                    <View style={styles.albumArtPlaceholder} />
-                )}
-                {showPlayBtn ? (
-                    <TouchableOpacity
-                        style={[styles.playBtn, isPlaying && styles.playBtnActive]}
-                        onPress={(e: any) => {
-                            if (e?.stopPropagation) e.stopPropagation();
-                            handlePlay();
-                        }}
-                        disabled={busy}
-                        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                        accessibilityRole="button"
-                        accessibilityLabel={isPlaying ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
-                    >
-                        {busy ? (
-                            <ActivityIndicator size="small" color={theme.colors.accentText} />
-                        ) : (
-                            <Text style={styles.playText}>{isPlaying ? '■' : '▶'}</Text>
-                        )}
-                    </TouchableOpacity>
-                ) : null}
-            </View>
+            {/* Unobstructed artwork with 4px (small/medium) or 8px (large) corner radius */}
+            {item.imageUrl ? (
+                <Image
+                    source={{ uri: item.imageUrl }}
+                    style={[styles.albumArt, { borderRadius: artRadius }]}
+                />
+            ) : (
+                <View style={[styles.albumArtPlaceholder, { borderRadius: artRadius }]} />
+            )}
+
             <View style={styles.trackInfo}>
-                <Text style={styles.trackName} numberOfLines={2}>{item.name}</Text>
-                <Text style={styles.artistName} numberOfLines={1}>{item.artist ?? '—'}</Text>
-                <Text style={styles.albumName} numberOfLines={1}>{item.album ?? '—'}</Text>
+                <TouchableOpacity
+                    onPress={(e: any) => {
+                        if (e?.stopPropagation) e.stopPropagation();
+                        showFullMetadata(item);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View full details for ${item.name}`}
+                >
+                    <View style={styles.titleRow}>
+                        <Text style={styles.trackName} numberOfLines={2}>
+                            {item.name}
+                        </Text>
+                        {item.explicit ? <ExplicitBadge /> : null}
+                    </View>
+                    <Text style={styles.artistName} numberOfLines={1}>{item.artist ?? '—'}</Text>
+                    <Text style={styles.albumName} numberOfLines={1}>{item.album ?? '—'}</Text>
+                </TouchableOpacity>
+
+                <View style={styles.controlsRow}>
+                    <OpenSpotifyLink
+                        trackId={item.id}
+                        externalUrl={item.externalUrl}
+                        label="OPEN SPOTIFY"
+                    />
+                    {showPlayBtn ? (
+                        <TouchableOpacity
+                            style={[styles.playBtn, isPlaying && styles.playBtnActive]}
+                            onPress={(e: any) => {
+                                if (e?.stopPropagation) e.stopPropagation();
+                                handlePlay();
+                            }}
+                            disabled={busy}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                            accessibilityRole="button"
+                            accessibilityLabel={isPlaying ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
+                        >
+                            {busy ? (
+                                <ActivityIndicator size="small" color={theme.colors.accentText} />
+                            ) : (
+                                <Text style={styles.playText}>{isPlaying ? '■' : '▶'}</Text>
+                            )}
+                        </TouchableOpacity>
+                    ) : null}
+                </View>
             </View>
         </Animated.View>
     );
@@ -109,6 +162,8 @@ export const PairStack: React.FC<PairStackProps> = ({
     onSelectB,
     disabled,
 }) => {
+    const { width } = useWindowDimensions();
+    const artRadius = theme.artworkRadius(width);
     const { togglePreview, isTrackPlaying, isTrackLoading, stop } = usePreviewPlayer();
 
     // Stop playback whenever the pair changes or the component unmounts
@@ -143,6 +198,7 @@ export const PairStack: React.FC<PairStackProps> = ({
                 onPlayToggle={handlePlayToggle}
                 onPress={onSelectA}
                 disabled={disabled}
+                artRadius={artRadius}
             />
             <View style={styles.vsContainer}>
                 <Text style={styles.vsText}>VS</Text>
@@ -157,6 +213,7 @@ export const PairStack: React.FC<PairStackProps> = ({
                 onPlayToggle={handlePlayToggle}
                 onPress={onSelectB}
                 disabled={disabled}
+                artRadius={artRadius}
             />
         </View>
     );
@@ -176,11 +233,11 @@ const styles = StyleSheet.create({
     },
     card: {
         flex: 1,
-        backgroundColor: '#191414',
-        borderRadius: 16,
+        backgroundColor: theme.colors.spotifyDark,
+        borderRadius: 12,
         borderWidth: 1.5,
         borderColor: theme.colors.border,
-        overflow: 'hidden',
+        padding: 10,
     },
     cardHighlighted: {
         borderColor: theme.colors.accent,
@@ -198,31 +255,17 @@ const styles = StyleSheet.create({
         aspectRatio: 1,
         backgroundColor: '#282828',
     },
-    playBtn: {
-        position: 'absolute',
-        right: 10,
-        bottom: 10,
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        backgroundColor: theme.colors.accent,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    playBtnActive: {
-        backgroundColor: '#FFFFFF',
-    },
-    playText: {
-        color: theme.colors.accentText,
-        fontWeight: '800',
-        fontSize: 13,
-    },
     trackInfo: {
-        padding: 12,
+        paddingTop: 10,
         flex: 1,
-        justifyContent: 'flex-start',
+        justifyContent: 'space-between',
+    },
+    titleRow: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
     },
     trackName: {
+        flex: 1,
         color: '#FFFFFF',
         fontSize: 15,
         fontWeight: 'bold',
@@ -237,14 +280,37 @@ const styles = StyleSheet.create({
         color: '#B3B3B3',
         fontSize: 12,
     },
+    controlsRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginTop: 10,
+        gap: 6,
+    },
+    playBtn: {
+        width: 34,
+        height: 34,
+        borderRadius: 17,
+        backgroundColor: theme.colors.accent,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    playBtnActive: {
+        backgroundColor: '#FFFFFF',
+    },
+    playText: {
+        color: theme.colors.accentText,
+        fontWeight: '800',
+        fontSize: 12,
+    },
     vsContainer: {
         justifyContent: 'center',
         alignItems: 'center',
-        width: 28,
+        width: 24,
     },
     vsText: {
-        color: '#B3B3B3',
-        fontSize: 16,
-        fontWeight: '900',
+        color: theme.colors.textMuted,
+        fontSize: 11,
+        fontWeight: '700',
     },
 });

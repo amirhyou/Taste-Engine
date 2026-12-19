@@ -10,6 +10,7 @@ import { sessionManager } from '../services/sessionManager';
 import { audioPreview } from '../services/audioPreview';
 import { Screen } from '../components/ui/Screen';
 import { Button } from '../components/ui/Button';
+import { SpotifyAttribution } from '../components/ui/SpotifyAttribution';
 import { theme } from '../theme';
 
 import ResultScreen from './ResultScreen';
@@ -240,6 +241,7 @@ export default function VotingScreen() {
                             style={styles.footerBtn}
                         />
                     </View>
+                    <SpotifyAttribution compact style={styles.attribution} />
                 </>
             ) : (
                 <View style={styles.centered}>
@@ -339,11 +341,14 @@ const styles = StyleSheet.create({
     footer: {
         flexDirection: 'row',
         paddingHorizontal: theme.spacing(5),
-        paddingBottom: theme.spacing(8),
+        paddingBottom: theme.spacing(2),
         gap: theme.spacing(3),
     },
     footerBtn: {
         flex: 1,
+    },
+    attribution: {
+        paddingBottom: theme.spacing(6),
     },
     offlineBanner: {
         backgroundColor: '#FFF3CD',

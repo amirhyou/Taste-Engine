@@ -1,11 +1,12 @@
 import React from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Linking, ScrollView, Image, TextInput, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Linking, ScrollView, Image, TextInput, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { useSpotifyAuth } from '../services/spotifyAuth';
 import { SpotifyExportService } from '../services/spotifyExport';
 import { engineManager, ItemMetadata } from '../services/engineManager';
 import { sessionManager } from '../services/sessionManager';
 import { sessionController } from '../services/sessionController';
 import { usePreviewPlayer } from '../hooks/usePreviewPlayer';
+import { ExplicitBadge, OpenSpotifyLink, SpotifyAttribution } from '../components/ui/SpotifyAttribution';
 import { Screen } from '../components/ui/Screen';
 import { Button } from '../components/ui/Button';
 import { theme } from '../theme';
@@ -15,6 +16,8 @@ interface ResultScreenProps {
 }
 
 export default function ResultScreen({ onRestart }: ResultScreenProps) {
+    const { width } = useWindowDimensions();
+    const artRadius = theme.artworkRadius(width);
     const { promptAsync, logout, ready } = useSpotifyAuth();
     const [exporting, setExporting] = React.useState(false);
     const [result, setResult] = React.useState<{ success: boolean; url?: string; message?: string } | null>(null);
@@ -81,7 +84,7 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
                     <Text style={styles.title}>Playlist Created!</Text>
                     <Text style={styles.subtitle}>Your Top-K playlist is ready on Spotify.</Text>
                     <View style={styles.gap} />
-                    <Button label="Open Spotify" onPress={() => Linking.openURL(result.url!)} style={styles.fullWidth} />
+                    <Button label="OPEN SPOTIFY" onPress={() => Linking.openURL(result.url!)} style={styles.fullWidth} />
                     <View style={styles.smallGap} />
                     <Button label="Start New Session" onPress={onRestart} kind="secondary" style={styles.fullWidth} />
                 </View>
@@ -125,12 +128,16 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
                                 <View key={item.id} style={styles.trackRow}>
                                     <Text style={styles.rank}>{idx + 1}</Text>
                                     {item.imageUrl
-                                        ? <Image source={{ uri: item.imageUrl }} style={styles.trackImage} />
-                                        : <View style={[styles.trackImage, styles.trackImagePlaceholder]} />
+                                        ? <Image source={{ uri: item.imageUrl }} style={[styles.trackImage, { borderRadius: artRadius }]} />
+                                        : <View style={[styles.trackImage, styles.trackImagePlaceholder, { borderRadius: artRadius }]} />
                                     }
                                     <View style={styles.trackTexts}>
-                                        <Text style={styles.trackName} numberOfLines={1}>{item.name}</Text>
-                                        <Text style={styles.trackArtist} numberOfLines={1}>{item.artist}</Text>
+                                        <View style={styles.titleRow}>
+                                            <Text style={styles.trackName}>{item.name}</Text>
+                                            {item.explicit ? <ExplicitBadge /> : null}
+                                        </View>
+                                        <Text style={styles.trackArtist}>{item.artist}</Text>
+                                        <OpenSpotifyLink trackId={item.id} externalUrl={item.externalUrl} style={styles.spotifyLink} />
                                     </View>
                                     {(item.previewUrl || item.name) ? (
                                         <TouchableOpacity
@@ -167,12 +174,16 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
                             return (
                                 <View key={item.id} style={styles.trackRow}>
                                     {item.imageUrl
-                                        ? <Image source={{ uri: item.imageUrl }} style={styles.trackImage} />
-                                        : <View style={[styles.trackImage, styles.trackImagePlaceholder]} />
+                                        ? <Image source={{ uri: item.imageUrl }} style={[styles.trackImage, { borderRadius: artRadius }]} />
+                                        : <View style={[styles.trackImage, styles.trackImagePlaceholder, { borderRadius: artRadius }]} />
                                     }
                                     <View style={styles.trackTexts}>
-                                        <Text style={styles.trackName} numberOfLines={1}>{item.name}</Text>
-                                        <Text style={styles.trackArtist} numberOfLines={1}>{item.artist}</Text>
+                                        <View style={styles.titleRow}>
+                                            <Text style={styles.trackName}>{item.name}</Text>
+                                            {item.explicit ? <ExplicitBadge /> : null}
+                                        </View>
+                                        <Text style={styles.trackArtist}>{item.artist}</Text>
+                                        <OpenSpotifyLink trackId={item.id} externalUrl={item.externalUrl} style={styles.spotifyLink} />
                                     </View>
                                     {(item.previewUrl || item.name) ? (
                                         <TouchableOpacity
@@ -214,6 +225,7 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
                     <Button label="Export to Spotify" onPress={handleExport} style={styles.fullWidth} />
                     <View style={styles.smallGap} />
                     <Button label="Go Back" onPress={onRestart} kind="secondary" style={styles.fullWidth} />
+                    <SpotifyAttribution style={styles.attribution} />
                 </View>
             </ScrollView>
         </Screen>
@@ -319,6 +331,16 @@ const styles = StyleSheet.create({
         backgroundColor: theme.colors.surfaceSubtle,
     },
     trackTexts: { flex: 1 },
+    titleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    spotifyLink: {
+        marginTop: 4,
+    },
+    attribution: {
+        marginTop: theme.spacing(4),
+    },
     trackName: {
         color: theme.colors.textPrimary,
         fontSize: 14,

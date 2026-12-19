@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Image, ActivityIndicator } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from 'expo-router';
 import { useSpotifyAuth } from '@/src/services/spotifyAuth';
 import { useSpotifyUser } from '@/src/hooks/useSpotifyUser';
 import { sessionManager } from '@/src/services/sessionManager';

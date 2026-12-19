@@ -7,6 +7,7 @@ import { StorageService } from '../services/storage';
 import { Engine } from '@taste-engine/core';
 import { ListItem } from '../components/ui/ListItem';
 import { Badge } from '../components/ui/Badge';
+import { SpotifyAttribution } from '../components/ui/SpotifyAttribution';
 import { theme } from '../theme';
 
 interface PlaylistsPageProps {
@@ -121,6 +122,8 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
                 album: t.album?.name,
                 imageUrl: t.album?.images?.[0]?.url,
                 previewUrl: t.preview_url,
+                externalUrl: t.external_urls?.spotify ?? undefined,
+                explicit: typeof t.explicit === 'boolean' ? t.explicit : undefined,
             }));
             const metadata: Record<string, ItemMetadata> = {};
             metaList.forEach((item) => {
@@ -196,6 +199,8 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
                 album: t.album?.name,
                 imageUrl: t.album?.images?.[0]?.url,
                 previewUrl: t.preview_url,
+                externalUrl: t.external_urls?.spotify ?? undefined,
+                explicit: typeof t.explicit === 'boolean' ? t.explicit : undefined,
             }));
             onPreview(playlist.name || 'Playlist', meta);
         } catch (err) {
@@ -299,6 +304,7 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
                         </Text>
                     </View>
                 }
+                ListFooterComponent={<SpotifyAttribution compact style={{ paddingVertical: theme.spacing(4) }} />}
                 renderItem={({ item }) => (
                     <ListItem
                         title={item.name}

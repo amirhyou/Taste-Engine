@@ -10,6 +10,8 @@ export interface TrackMeta {
     album?: string;
     imageUrl?: string;
     previewUrl?: string;
+    externalUrl?: string;
+    explicit?: boolean;
 }
 
 export interface PickedPlaylist {
@@ -94,6 +96,8 @@ export function PlaylistPickerPage({ token, onSelected, onAuthError }: PlaylistP
                     album: t.album?.name,
                     imageUrl: t.album?.images?.[0]?.url,
                     previewUrl: t.preview_url ?? undefined,
+                    externalUrl: t.external_urls?.spotify ?? undefined,
+                    explicit: typeof t.explicit === 'boolean' ? t.explicit : undefined,
                 };
             });
             onSelected({

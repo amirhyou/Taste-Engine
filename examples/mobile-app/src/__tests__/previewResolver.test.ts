@@ -5,7 +5,7 @@ import {
 } from '../services/previewResolver';
 
 const mockFetch = jest.fn();
-global.fetch = mockFetch as any;
+globalThis.fetch = mockFetch as any;
 
 beforeEach(() => {
     clearPreviewCache();

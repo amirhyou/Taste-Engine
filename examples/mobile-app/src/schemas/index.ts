@@ -49,6 +49,8 @@ const TrackMetaSchema = z.object({
   album: z.string().optional(),
   imageUrl: z.string().optional(),
   previewUrl: z.string().optional(),
+  externalUrl: z.string().optional(),
+  explicit: z.boolean().optional(),
 });
 
 export const NextPairResultSchema = z.object({

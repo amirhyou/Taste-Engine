@@ -11,6 +11,8 @@ export interface ItemMetadata {
     album?: string;
     imageUrl?: string;
     previewUrl?: string;
+    externalUrl?: string;
+    explicit?: boolean;
 }
 
 export class EngineManager {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Alert, Share, ScrollView, Image } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Alert, Share, ScrollView, Image, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { socialApi, ContestMeta, RankedTrack, TrackMeta } from '../services/socialApi';
 import { myContestsStore } from '../services/myContests';
@@ -12,6 +12,7 @@ import { StrengthSlider } from '../components/StrengthSlider';
 import { Screen } from '../components/ui/Screen';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
+import { ExplicitBadge, OpenSpotifyLink, SpotifyAttribution } from '../components/ui/SpotifyAttribution';
 import { ItemMetadata } from '../services/engineManager';
 import { theme } from '../theme';
 
@@ -21,6 +22,8 @@ interface ContestDetailScreenProps {
 
 export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
     const router = useRouter();
+    const { width } = useWindowDimensions();
+    const artRadius = theme.artworkRadius(width);
     const { token, initialized, promptAsync, ready } = useSpotifyAuth();
     const { userId, loading: userLoading, error: userError, refetch: refetchSpotifyUser } = useSpotifyUser();
     const { currentPair, pairMeta: serverPairMeta, loading: voteLoading, done, error: voteError, vote, pendingCount } = useContestVoting(contestId, userId);
@@ -277,18 +280,23 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
                         <View key={track.id} style={styles.resultRow}>
                             <Text style={styles.resultRank}>#{track.rank}</Text>
                             {track.imageUrl ? (
-                                <Image source={{ uri: track.imageUrl }} style={styles.resultImage} />
+                                <Image source={{ uri: track.imageUrl }} style={[styles.resultImage, { borderRadius: artRadius }]} />
                             ) : (
-                                <View style={[styles.resultImage, styles.resultImagePlaceholder]} />
+                                <View style={[styles.resultImage, styles.resultImagePlaceholder, { borderRadius: artRadius }]} />
                             )}
                             <View style={styles.resultInfo}>
-                                <Text style={styles.resultName} numberOfLines={1}>{track.name}</Text>
-                                {track.artist && <Text style={styles.resultArtist} numberOfLines={1}>{track.artist}</Text>}
+                                <View style={styles.resultTitleRow}>
+                                    <Text style={styles.resultName}>{track.name}</Text>
+                                    {(track as any).explicit ? <ExplicitBadge /> : null}
+                                </View>
+                                {track.artist && <Text style={styles.resultArtist}>{track.artist}</Text>}
+                                <OpenSpotifyLink trackId={track.id} style={styles.spotifyLink} />
                             </View>
                         </View>
                     )) : (
                         <Text style={styles.emptyText}>No results yet — not enough votes recorded.</Text>
                     )}
+                    <SpotifyAttribution style={styles.attribution} />
                 </ScrollView>
             ) : done ? (
                 <View style={styles.centered}>
@@ -337,6 +345,7 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
                         disabled={voteLoading}
                         allowTie={false}
                     />
+                    <SpotifyAttribution compact style={styles.attribution} />
                 </>
             ) : (
                 <View style={styles.centered}>
@@ -428,6 +437,17 @@ const styles = StyleSheet.create({
         backgroundColor: theme.colors.surfaceSubtle,
     },
     resultInfo: { flex: 1 },
+    resultTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+    },
+    spotifyLink: {
+        marginTop: 4,
+    },
+    attribution: {
+        marginTop: theme.spacing(2),
+        marginBottom: theme.spacing(3),
+    },
     resultName: {
         color: theme.colors.textPrimary,
         fontSize: 14,

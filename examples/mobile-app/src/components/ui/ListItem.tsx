@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image, Pressable, ViewStyle, Alert, Platform } from 'react-native';
+import { View, Text, StyleSheet, Image, Pressable, ViewStyle, Alert, Platform, useWindowDimensions } from 'react-native';
 import { theme } from '../../theme';
 
 interface ListItemProps {
@@ -34,13 +34,15 @@ export function ListItem({
         }
         Alert.alert(msg);
     };
+    const { width } = useWindowDimensions();
+    const artRadius = theme.artworkRadius(width);
     const isPlayable = onPlayPress ? (canPlay !== undefined ? canPlay : true) : false;
     const content = (
         <View style={[styles.container, style]}>
             {imageUrl ? (
-                <Image source={{ uri: imageUrl }} style={styles.thumb} />
+                <Image source={{ uri: imageUrl }} style={[styles.thumb, { borderRadius: artRadius }]} />
             ) : (
-                <View style={styles.thumbPlaceholder}>
+                <View style={[styles.thumbPlaceholder, { borderRadius: artRadius }]}>
                     <Text style={styles.thumbText}>{placeholderIcon}</Text>
                 </View>
             )}
