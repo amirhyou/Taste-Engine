@@ -1,9 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, Alert, TextInput, TouchableOpacity } from 'react-native';
 import { SpotifyService } from '../services/spotify';
 import { ListItem } from '../components/ui/ListItem';
 import { theme } from '../theme';
-import { TouchableOpacity } from 'react-native';
 
 export interface TrackMeta {
     name: string;
@@ -36,6 +35,7 @@ export function PlaylistPickerPage({ token, onSelected, onAuthError }: PlaylistP
     const [owned, setOwned] = React.useState<any[]>([]);
     const [followed, setFollowed] = React.useState<any[]>([]);
     const [tab, setTab] = React.useState<TabKey>('owned');
+    const [searchQuery, setSearchQuery] = React.useState('');
     const [loading, setLoading] = React.useState(true);
     const [selecting, setSelecting] = React.useState(false);
 
@@ -74,6 +74,10 @@ export function PlaylistPickerPage({ token, onSelected, onAuthError }: PlaylistP
                 data = await SpotifyService.getPlaylistTracksPage(data.next);
                 (data.items || []).forEach((i: any) => { const t = i.track || i.item; if (t?.id) tracks.push(t); });
             }
+            if (tracks.length < 2) {
+                Alert.alert('Not enough tracks', 'Pick a playlist with at least 2 tracks to create a contest.');
+                return;
+            }
             const trackMeta: Record<string, TrackMeta> = {};
             tracks.forEach((t: any) => {
                 trackMeta[t.id] = {
@@ -108,21 +112,50 @@ export function PlaylistPickerPage({ token, onSelected, onAuthError }: PlaylistP
         );
     }
 
-    const items = tab === 'owned' ? owned : followed;
+    const baseItems = tab === 'owned' ? owned : followed;
+    const q = searchQuery.trim().toLowerCase();
+    const items = q
+        ? baseItems.filter((p: any) =>
+            String(p.name ?? '').toLowerCase().includes(q) ||
+            String(p.owner?.display_name ?? '').toLowerCase().includes(q)
+        )
+        : baseItems;
 
     return (
         <View style={{ flex: 1 }}>
-            <View style={styles.tabBar}>
+            <View style={styles.tabBar} accessibilityRole="tablist">
                 {TABS.map(({ key, label }) => (
-                    <TouchableOpacity key={key} style={styles.tabItem} onPress={() => setTab(key)}>
+                    <TouchableOpacity
+                        key={key}
+                        style={styles.tabItem}
+                        onPress={() => setTab(key)}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: tab === key }}
+                        accessibilityLabel={`${label} playlists`}
+                    >
                         <Text style={[styles.tabText, tab === key && styles.tabTextActive]}>{label}</Text>
                         <View style={[styles.tabIndicator, tab === key && styles.tabIndicatorActive]} />
                     </TouchableOpacity>
                 ))}
             </View>
+            <View style={styles.searchContainer}>
+                <TextInput
+                    style={styles.searchInput}
+                    placeholder="Search playlists..."
+                    placeholderTextColor={theme.colors.textMuted}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    clearButtonMode="while-editing"
+                    accessibilityLabel="Search playlists"
+                />
+            </View>
             {items.length === 0 ? (
                 <View style={styles.centered}>
-                    <Text style={styles.emptyText}>No playlists found</Text>
+                    <Text style={styles.emptyText}>
+                        {q ? 'No playlists match your search.' : 'No playlists found'}
+                    </Text>
                 </View>
             ) : (
                 <FlatList
@@ -160,4 +193,15 @@ const styles = StyleSheet.create({
     tabTextActive: { color: theme.colors.accent },
     tabIndicator: { marginTop: theme.spacing(1.5), height: 2, width: '60%', backgroundColor: 'transparent' },
     tabIndicatorActive: { backgroundColor: theme.colors.accent },
+    searchContainer: { paddingHorizontal: theme.spacing(4), marginBottom: theme.spacing(3) },
+    searchInput: {
+        height: 40,
+        backgroundColor: theme.colors.surfaceSubtle,
+        borderRadius: theme.radius.md,
+        paddingHorizontal: theme.spacing(3),
+        color: theme.colors.textPrimary,
+        fontSize: 14,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+    },
 });

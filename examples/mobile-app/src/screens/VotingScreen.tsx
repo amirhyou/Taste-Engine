@@ -25,6 +25,7 @@ export default function VotingScreen() {
     const [voteCount, setVoteCount] = React.useState(0);
     const [canUndo, setCanUndo] = React.useState(false);
     const [canStop, setCanStop] = React.useState(false);
+    const [cycleCount, setCycleCount] = React.useState(0);
     const [playlistName, setPlaylistName] = React.useState<string>('');
     const [message, setMessage] = React.useState('Loading...');
     const [sliderValue, setSliderValue] = React.useState(0);
@@ -39,6 +40,7 @@ export default function VotingScreen() {
         setVoteCount(sessionController.getVoteCount());
         setCanUndo(sessionController.canUndo());
         setCanStop(sessionController.canExport());
+        setCycleCount(sessionController.getCycleCount());
         setMessage(sessionController.getStatusMessage());
         const pid = engineManager.getCurrentPlaylistId();
         setPlaylistName(pid ? (sessionManager.getSession(pid)?.playlistName ?? '') : '');
@@ -180,7 +182,15 @@ export default function VotingScreen() {
 
             {isOffline && (
                 <View style={styles.offlineBanner}>
-                    <Text style={styles.offlineText}>Offline — votes will sync when reconnected</Text>
+                    <Text style={styles.offlineText}>Offline — progress is saved on device</Text>
+                </View>
+            )}
+
+            {cycleCount > 0 && (
+                <View style={styles.cycleBanner}>
+                    <Text style={styles.cycleText}>
+                        Resolving {cycleCount} preference {cycleCount === 1 ? 'cycle' : 'cycles'} — comparing close tracks
+                    </Text>
                 </View>
             )}
 
@@ -337,5 +347,21 @@ const styles = StyleSheet.create({
     offlineText: {
         color: '#856404',
         fontSize: 12,
+    },
+    cycleBanner: {
+        backgroundColor: 'rgba(245, 158, 11, 0.14)',
+        borderColor: 'rgba(245, 158, 11, 0.35)',
+        borderWidth: 1,
+        paddingVertical: 5,
+        paddingHorizontal: 12,
+        borderRadius: 6,
+        marginBottom: 4,
+        marginHorizontal: 20,
+        alignItems: 'center',
+    },
+    cycleText: {
+        color: '#fcd34d',
+        fontSize: 12,
+        fontWeight: '500',
     },
 });

@@ -1,7 +1,7 @@
 import React from 'react';
 import {
     View, Text, StyleSheet, TextInput, ActivityIndicator,
-    ScrollView, Image, Share, Alert,
+    ScrollView, Image, Share, Alert, KeyboardAvoidingView, Platform, TouchableOpacity,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSpotifyAuth } from '../services/spotifyAuth';
@@ -30,6 +30,7 @@ export function CreateContestScreen() {
     const [creating, setCreating] = React.useState(false);
     const [publishing, setPublishing] = React.useState(false);
     const [created, setCreated] = React.useState<CreatedState | null>(null);
+    const [copiedCode, setCopiedCode] = React.useState(false);
 
     const handlePicked = (result: PickedPlaylist) => {
         setPicked(result);
@@ -71,6 +72,19 @@ export function CreateContestScreen() {
                 title: 'Join my Tastify Contest',
             });
         } catch { /* user cancelled */ }
+    };
+
+    const handleCopyOrShareCode = async () => {
+        if (!created) return;
+        if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+            try {
+                await navigator.clipboard.writeText(created.inviteCode);
+                setCopiedCode(true);
+                setTimeout(() => setCopiedCode(false), 2000);
+                return;
+            } catch { /* fall through to share */ }
+        }
+        await handleSharePrivate();
     };
 
     const handlePublish = async () => {
@@ -128,7 +142,11 @@ export function CreateContestScreen() {
     if (phase === 'configure' && picked) {
         return (
             <Screen>
-                <ScrollView contentContainerStyle={styles.scroll}>
+                <KeyboardAvoidingView
+                    style={{ flex: 1 }}
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                >
+                <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
                     <View style={styles.header}>
                         <Button label="← Back" onPress={() => setPhase('pick')} kind="secondary" style={styles.backBtn} />
                         <Text style={styles.title}>Create Contest</Text>
@@ -178,6 +196,7 @@ export function CreateContestScreen() {
                         <Button label="Create Contest" onPress={handleCreate} />
                     )}
                 </ScrollView>
+                </KeyboardAvoidingView>
             </Screen>
         );
     }
@@ -193,10 +212,18 @@ export function CreateContestScreen() {
                     <Text style={styles.title}>Contest Created!</Text>
                     <Text style={styles.bodyText}>Share it with friends or make it public so anyone can discover it.</Text>
 
-                    <View style={styles.codeBox}>
+                    <TouchableOpacity
+                        style={styles.codeBox}
+                        onPress={handleCopyOrShareCode}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Invite code ${created.inviteCode}. Tap to copy or share.`}
+                    >
                         <Text style={styles.codeLabel}>Invite Code</Text>
-                        <Text style={styles.codeValue}>{created.inviteCode}</Text>
-                    </View>
+                        <Text style={styles.codeValue} selectable>{created.inviteCode}</Text>
+                        <Text style={styles.codeHint}>
+                            {copiedCode ? 'Copied to clipboard!' : Platform.OS === 'web' ? 'Tap to copy' : 'Tap to share · long-press to copy'}
+                        </Text>
+                    </TouchableOpacity>
 
                     <Button label="Share Invite Link" onPress={handleSharePrivate} style={styles.actionBtn} />
 
@@ -302,6 +329,7 @@ const styles = StyleSheet.create({
     },
     codeLabel: { color: theme.colors.textSecondary, fontSize: 11, fontWeight: '600', textTransform: 'uppercase', marginBottom: theme.spacing(2) },
     codeValue: { color: theme.colors.accent, fontSize: 22, fontWeight: '800', letterSpacing: 2 },
+    codeHint: { color: theme.colors.textMuted, fontSize: 11, marginTop: theme.spacing(2) },
     actionBtn: { marginBottom: theme.spacing(3) },
     publishedBadge: {
         backgroundColor: '#0f2d1a',

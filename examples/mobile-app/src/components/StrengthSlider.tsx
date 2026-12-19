@@ -71,6 +71,12 @@ export const StrengthSlider: React.FC<StrengthSliderProps> = ({
                 maximumTrackTintColor={theme.colors.accent}
                 thumbTintColor="#FFFFFF"
                 disabled={disabled}
+                accessibilityLabel="Preference strength slider"
+                accessibilityHint={
+                    allowTie
+                        ? 'Slide left for the first track, right for the second track, or release near center to tie.'
+                        : 'Slide left for the first track or right for the second track.'
+                }
             />
             <View style={styles.labelsRow}>
                 <Text style={[styles.endLabel, value <= -0.1 && styles.endLabelActive]}>{leftLabel}</Text>

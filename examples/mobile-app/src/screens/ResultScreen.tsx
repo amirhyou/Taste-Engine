@@ -151,6 +151,8 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
                                         style={[styles.playBtn, playingUrl === item.previewUrl && styles.playBtnActive]}
                                         onPress={() => handleTogglePreview(item.previewUrl)}
                                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={playingUrl === item.previewUrl ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
                                     >
                                         <Text style={styles.playText}>
                                             {playingUrl === item.previewUrl ? '■' : '▶'}
@@ -181,6 +183,8 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
                                         style={[styles.playBtn, playingUrl === item.previewUrl && styles.playBtnActive]}
                                         onPress={() => handleTogglePreview(item.previewUrl)}
                                         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={playingUrl === item.previewUrl ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
                                     >
                                         <Text style={styles.playText}>
                                             {playingUrl === item.previewUrl ? '■' : '▶'}

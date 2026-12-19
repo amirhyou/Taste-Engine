@@ -165,6 +165,14 @@ export class SessionController {
         return this.engine.status().contested.map(id => this.getMetadata(id));
     }
 
+    getCycleCount(): number {
+        return this.engine ? this.engine.status().cycles.length : 0;
+    }
+
+    getContestedCount(): number {
+        return this.engine ? this.engine.status().contested.length : 0;
+    }
+
     canExport(): boolean {
         return this.engine ? this.engine.status().canStop : false;
     }

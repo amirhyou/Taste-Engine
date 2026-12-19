@@ -103,6 +103,9 @@ export function ContestHubScreen() {
                     onChangeText={setJoinCode}
                     autoCapitalize="none"
                     autoCorrect={false}
+                    returnKeyType="go"
+                    onSubmitEditing={handleJoin}
+                    accessibilityLabel="Contest invite code"
                 />
                 <TouchableOpacity
                     style={[styles.joinBtn, (!joinCode.trim() || joining) && styles.joinBtnDisabled]}

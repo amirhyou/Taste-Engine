@@ -57,6 +57,8 @@ const TrackCard: React.FC<{
                             handlePlay();
                         }}
                         hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={isPlaying ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
                     >
                         <Text style={styles.playText}>{isPlaying ? '■' : '▶'}</Text>
                     </TouchableOpacity>
@@ -76,6 +78,9 @@ const TrackCard: React.FC<{
                 style={styles.cardPressable}
                 onPress={onPress}
                 disabled={disabled}
+                accessibilityRole="button"
+                accessibilityLabel={`Choose ${item.name}${item.artist ? ` by ${item.artist}` : ''}`}
+                accessibilityState={{ selected: isHighlighted, disabled: !!disabled }}
             >
                 {cardBody}
             </Pressable>

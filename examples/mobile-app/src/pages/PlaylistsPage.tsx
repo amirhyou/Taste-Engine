@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert, TextInput } from 'react-native';
 import { SpotifyService } from '../services/spotify';
 import { engineManager, ItemMetadata } from '../services/engineManager';
 import { sessionManager } from '../services/sessionManager';
@@ -24,6 +24,7 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
     const [selecting, setSelecting] = React.useState(false);
     const [targetK, setTargetK] = React.useState(20);
     const [tab, setTab] = React.useState<'owned' | 'shared' | 'engine'>('owned');
+    const [searchQuery, setSearchQuery] = React.useState('');
     const [sessionInfo, setSessionInfo] = React.useState<Record<string, { stability: number; k: number }>>({});
 
     const isAuthError = (err: unknown) => {
@@ -188,6 +189,17 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
         }
     };
 
+    const activeList = React.useMemo(() => {
+        const base = tab === 'owned' ? owned : tab === 'shared' ? shared : engineMade;
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return base;
+        return base.filter((p: any) => {
+            const name = String(p.name ?? '').toLowerCase();
+            const owner = String(p.owner?.display_name ?? '').toLowerCase();
+            return name.includes(q) || owner.includes(q);
+        });
+    }, [tab, owned, shared, engineMade, searchQuery]);
+
     if (loading || selecting) {
         return (
             <View style={styles.centered}>
@@ -201,17 +213,38 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
 
     return (
         <View style={{ flex: 1 }}>
-            <View style={styles.tabBar}>
+            <View style={styles.tabBar} accessibilityRole="tablist">
                 {(['owned', 'shared', 'engine'] as const).map(key => {
                     const label = key === 'owned' ? 'Yours' : key === 'shared' ? 'Followed' : 'Engine-made';
                     const active = tab === key;
                     return (
-                        <TouchableOpacity key={key} style={styles.tabItem} onPress={() => setTab(key)}>
+                        <TouchableOpacity
+                            key={key}
+                            style={styles.tabItem}
+                            onPress={() => setTab(key)}
+                            accessibilityRole="tab"
+                            accessibilityState={{ selected: active }}
+                            accessibilityLabel={`${label} playlists`}
+                        >
                             <Text style={[styles.tabText, active && styles.tabTextActive]}>{label}</Text>
                             <View style={[styles.tabIndicator, active && styles.tabIndicatorActive]} />
                         </TouchableOpacity>
                     );
                 })}
+            </View>
+
+            <View style={styles.searchContainer}>
+                <TextInput
+                    style={styles.searchInput}
+                    placeholder="Search playlists..."
+                    placeholderTextColor={theme.colors.textMuted}
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    clearButtonMode="while-editing"
+                    accessibilityLabel="Search playlists"
+                />
             </View>
 
             {tab !== 'engine' && (
@@ -223,6 +256,9 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
                                 key={k}
                                 onPress={() => setTargetK(k)}
                                 style={[styles.kButton, targetK === k && styles.kButtonActive]}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: targetK === k }}
+                                accessibilityLabel={`Target Top ${k}`}
                             >
                                 <Text style={[styles.kButtonText, targetK === k && styles.kButtonTextActive]}>{k}</Text>
                             </TouchableOpacity>
@@ -232,8 +268,15 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
             )}
 
             <FlatList
-                data={tab === 'owned' ? owned : tab === 'shared' ? shared : engineMade}
+                data={activeList}
                 keyExtractor={(item) => item.id}
+                ListEmptyComponent={
+                    <View style={styles.emptyBox}>
+                        <Text style={styles.emptyText}>
+                            {searchQuery.trim() ? 'No playlists match your search.' : 'No playlists found in this tab.'}
+                        </Text>
+                    </View>
+                }
                 renderItem={({ item }) => (
                     <ListItem
                         title={item.name}
@@ -333,5 +376,27 @@ const styles = StyleSheet.create({
     },
     kButtonTextActive: {
         color: theme.colors.accentText,
+    },
+    searchContainer: {
+        paddingHorizontal: theme.spacing(4),
+        marginBottom: theme.spacing(3),
+    },
+    searchInput: {
+        height: 40,
+        backgroundColor: theme.colors.surfaceSubtle,
+        borderRadius: theme.radius.md,
+        paddingHorizontal: theme.spacing(3),
+        color: theme.colors.textPrimary,
+        fontSize: 14,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+    },
+    emptyBox: {
+        padding: theme.spacing(8),
+        alignItems: 'center',
+    },
+    emptyText: {
+        color: theme.colors.textMuted,
+        fontSize: 14,
     },
 });

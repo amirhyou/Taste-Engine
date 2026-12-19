@@ -16,6 +16,9 @@ export function Button({ label, onPress, kind = 'primary', style, disabled }: Bu
         <TouchableOpacity
             onPress={onPress}
             disabled={disabled}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ disabled: !!disabled }}
             style={[
                 styles.base,
                 isPrimary ? styles.primary : styles.secondary,

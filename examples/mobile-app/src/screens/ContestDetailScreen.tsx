@@ -22,7 +22,7 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
     const router = useRouter();
     const { token, promptAsync } = useSpotifyAuth();
     const { userId, loading: userLoading, error: userError, refetch: refetchSpotifyUser } = useSpotifyUser();
-    const { currentPair, pairMeta: serverPairMeta, loading: voteLoading, done, error: voteError, vote } = useContestVoting(contestId, userId);
+    const { currentPair, pairMeta: serverPairMeta, loading: voteLoading, done, error: voteError, vote, pendingCount } = useContestVoting(contestId, userId);
 
     const [contest, setContest] = React.useState<ContestMeta | null>(null);
     const [contestLoading, setContestLoading] = React.useState(true);
@@ -243,6 +243,14 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
                 )}
             </View>
 
+            {pendingCount > 0 && (
+                <View style={styles.pendingBanner}>
+                    <Text style={styles.pendingText}>
+                        {pendingCount} {pendingCount === 1 ? 'vote' : 'votes'} pending sync — will send when online
+                    </Text>
+                </View>
+            )}
+
             {voteError && (
                 <View style={styles.errorBox}>
                     <Text style={styles.errorText}>{voteError}</Text>
@@ -441,6 +449,20 @@ const styles = StyleSheet.create({
         padding: theme.spacing(3),
     },
     errorText: { color: theme.colors.danger, fontSize: 14 },
+    pendingBanner: {
+        backgroundColor: '#FFF3CD',
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        borderRadius: 6,
+        marginTop: theme.spacing(2),
+        marginHorizontal: theme.spacing(5),
+        alignItems: 'center',
+    },
+    pendingText: {
+        color: '#856404',
+        fontSize: 12,
+        fontWeight: '600',
+    },
     centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: theme.spacing(5) },
     gap: { height: theme.spacing(4) },
     doneEmoji: { fontSize: 48, marginBottom: theme.spacing(4) },
