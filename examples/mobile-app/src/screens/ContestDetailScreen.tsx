@@ -13,6 +13,7 @@ import { Screen } from '../components/ui/Screen';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { ExplicitBadge, OpenSpotifyLink, SpotifyAttribution } from '../components/ui/SpotifyAttribution';
+import { audioPreview } from '../services/audioPreview';
 import { ItemMetadata } from '../services/engineManager';
 import { theme } from '../theme';
 
@@ -49,6 +50,7 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
     }, [router]);
 
     const handleContestVote = async (strength: number) => {
+        void audioPreview.stop();
         setSliderValue(0);
         const recorded = await vote(strength);
         if (recorded) {
@@ -329,7 +331,7 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
             ) : currentPair && pairItems.a && pairItems.b ? (
                 <>
                     <Text style={styles.instruction}>
-                        Tap a track or slide to pick · {votesCast} voted this session
+                        Tap artwork to preview · slide to pick · {votesCast} voted this session
                     </Text>
                     <PairStack
                         itemA={pairItems.a}

@@ -13,6 +13,11 @@ interface StrengthSliderProps {
     rightLabel?: string;
 }
 
+// @react-native-community/slider's web component uses `initialValue || minimumValue`,
+// which treats `0` as falsy and pins the thumb to the far left when the range is -1..1.
+// Shift the underlying slider range to 0..2 so the center value (1) is always truthy.
+const SLIDER_CENTER = 1;
+
 export const StrengthSlider: React.FC<StrengthSliderProps> = ({
     onVote,
     onValueChange,
@@ -23,24 +28,26 @@ export const StrengthSlider: React.FC<StrengthSliderProps> = ({
 }) => {
     const [value, setValue] = React.useState(0);
 
-    const handleValueChange = (val: number) => {
+    const handleValueChange = (rawVal: number) => {
+        const val = rawVal - SLIDER_CENTER;
         // Multi-stage haptics:
         // 1. Center crossing (Medium)
         if ((value < 0 && val >= 0) || (value > 0 && val <= 0)) {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
         }
         // 2. Threshold markers at +/- 0.5 (Light)
         else if (
             (value < 0.5 && val >= 0.5) || (value > 0.5 && val <= 0.5) ||
             (value < -0.5 && val >= -0.5) || (value > -0.5 && val <= -0.5)
         ) {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
         }
         setValue(val);
         onValueChange?.(val);
     };
 
-    const handleSlidingComplete = (val: number) => {
+    const handleSlidingComplete = (rawVal: number) => {
+        const val = rawVal - SLIDER_CENTER;
         onVote(val);
         setValue(0); // Reset for next pair
         onValueChange?.(0);
@@ -62,9 +69,11 @@ export const StrengthSlider: React.FC<StrengthSliderProps> = ({
             {/* @ts-ignore: Slider typing mismatch in some environments */}
             <Slider
                 style={styles.slider}
-                minimumValue={-1}
-                maximumValue={1}
-                value={value}
+                minimumValue={0}
+                maximumValue={2}
+                lowerLimit={0}
+                upperLimit={2}
+                value={value + SLIDER_CENTER}
                 onValueChange={handleValueChange}
                 onSlidingComplete={handleSlidingComplete}
                 minimumTrackTintColor={theme.colors.accent}

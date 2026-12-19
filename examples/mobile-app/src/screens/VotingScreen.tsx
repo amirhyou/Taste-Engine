@@ -16,6 +16,13 @@ import { theme } from '../theme';
 import ResultScreen from './ResultScreen';
 import { AppShell } from '../layout/AppShell';
 
+const sessionsListListeners = new Set<() => void>();
+
+/** Signals VotingScreen to return to the main playlists list (e.g., on Sessions tab press). */
+export function requestSessionsList() {
+    sessionsListListeners.forEach((fn) => fn());
+}
+
 export default function VotingScreen() {
     const { token, initialized, promptAsync, ready } = useSpotifyAuth();
     const [view, setView] = React.useState<'picker' | 'voter' | 'results'>('picker');
@@ -46,6 +53,17 @@ export default function VotingScreen() {
         const pid = engineManager.getCurrentPlaylistId();
         setPlaylistName(pid ? (sessionManager.getSession(pid)?.playlistName ?? '') : '');
         setSliderValue(0);
+    }, []);
+
+    React.useEffect(() => {
+        const listener = () => {
+            void audioPreview.stop();
+            setView('picker');
+        };
+        sessionsListListeners.add(listener);
+        return () => {
+            sessionsListListeners.delete(listener);
+        };
     }, []);
 
     React.useEffect(() => {
@@ -165,15 +183,23 @@ export default function VotingScreen() {
     return (
         <Screen>
             <View style={styles.header}>
-                {playlistName ? (
-                    <Text style={styles.playlistMeta} numberOfLines={1}>
-                        {playlistName}{targetK > 0 ? ` · Top ${targetK}` : ''} · {voteCount} votes
-                    </Text>
-                ) : (
-                    <Text style={styles.playlistMeta}>
-                        {targetK > 0 ? `Top ${targetK} · ` : ''}{voteCount} votes
-                    </Text>
-                )}
+                <View style={styles.navBar}>
+                    <Button
+                        label="← Back"
+                        onPress={() => setView('picker')}
+                        kind="secondary"
+                        style={styles.backBtn}
+                    />
+                    {playlistName ? (
+                        <Text style={styles.playlistMeta} numberOfLines={1}>
+                            {playlistName}{targetK > 0 ? ` · Top ${targetK}` : ''} · {voteCount} votes
+                        </Text>
+                    ) : (
+                        <Text style={styles.playlistMeta}>
+                            {targetK > 0 ? `Top ${targetK} · ` : ''}{voteCount} votes
+                        </Text>
+                    )}
+                </View>
                 <Text style={styles.label}>{message}</Text>
                 <View style={styles.progressRow}>
                     <View style={styles.progressTrack}>
@@ -234,7 +260,6 @@ export default function VotingScreen() {
                         />
                     </View>
                     <View style={styles.footer}>
-                        <Button label="Playlists" onPress={() => setView('picker')} kind="secondary" style={styles.footerBtn} />
                         <Button
                             label={canStop ? 'View Final Results ✓' : 'View Results'}
                             onPress={() => setView('results')}
@@ -277,16 +302,29 @@ const styles = StyleSheet.create({
         width: '100%',
     },
     header: {
-        paddingTop: theme.spacing(8),
+        paddingTop: theme.spacing(3),
         paddingHorizontal: theme.spacing(5),
         alignItems: 'center',
         paddingBottom: theme.spacing(2),
     },
+    navBar: {
+        width: '100%',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: theme.spacing(2),
+        gap: theme.spacing(3),
+    },
+    backBtn: {
+        paddingHorizontal: theme.spacing(3),
+        paddingVertical: theme.spacing(1.5),
+    },
     playlistMeta: {
+        flex: 1,
         color: theme.colors.textSecondary,
         fontSize: 12,
         fontWeight: '600',
-        marginBottom: theme.spacing(1),
+        textAlign: 'right',
         textTransform: 'uppercase',
         letterSpacing: 0.4,
     },
@@ -348,7 +386,7 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     attribution: {
-        paddingBottom: theme.spacing(6),
+        paddingBottom: theme.spacing(3),
     },
     offlineBanner: {
         backgroundColor: '#FFF3CD',

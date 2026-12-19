@@ -37,8 +37,8 @@ export function ListItem({
     const { width } = useWindowDimensions();
     const artRadius = theme.artworkRadius(width);
     const isPlayable = onPlayPress ? (canPlay !== undefined ? canPlay : true) : false;
-    const content = (
-        <View style={[styles.container, style]}>
+    const mainContent = (
+        <View style={styles.mainContent}>
             {imageUrl ? (
                 <Image source={{ uri: imageUrl }} style={[styles.thumb, { borderRadius: artRadius }]} />
             ) : (
@@ -50,11 +50,24 @@ export function ListItem({
                 <Text style={styles.title}>{title}</Text>
                 {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
             </View>
+        </View>
+    );
+
+    // Keep trailing actions/play button outside the row Pressable so HTML never
+    // nests <button>/<a> elements inside another <button> on react-native-web.
+    return (
+        <View style={[styles.container, style]}>
+            {onPress ? (
+                <Pressable onPress={onPress} style={({ pressed }) => [styles.mainPressable, pressed && styles.pressed]}>
+                    {mainContent}
+                </Pressable>
+            ) : (
+                <View style={styles.mainPressable}>{mainContent}</View>
+            )}
             <View style={styles.trailing}>
                 {onPlayPress && isPlayable ? (
                     <Pressable
-                        onPress={(e: any) => {
-                            if (e?.stopPropagation) e.stopPropagation();
+                        onPress={() => {
                             if (isPlayable) {
                                 onPlayPress();
                             } else {
@@ -79,15 +92,6 @@ export function ListItem({
             </View>
         </View>
     );
-
-    if (onPress) {
-        return (
-            <Pressable onPress={onPress} style={({ pressed }) => [pressed && styles.pressed]}>
-                {content}
-            </Pressable>
-        );
-    }
-    return content;
 }
 
 const styles = StyleSheet.create({
@@ -98,6 +102,13 @@ const styles = StyleSheet.create({
         paddingHorizontal: theme.spacing(4),
         borderBottomWidth: 1,
         borderBottomColor: theme.colors.border,
+    },
+    mainPressable: {
+        flex: 1,
+    },
+    mainContent: {
+        flexDirection: 'row',
+        alignItems: 'center',
     },
     thumb: {
         width: 50,

@@ -41,6 +41,7 @@ export function PlaylistPickerPage({ token, onSelected, onAuthError }: PlaylistP
     const [loading, setLoading] = React.useState(true);
     const [refreshing, setRefreshing] = React.useState(false);
     const [selecting, setSelecting] = React.useState(false);
+    const [loadProgress, setLoadProgress] = React.useState<{ loaded: number; total: number } | null>(null);
     const onAuthErrorRef = React.useRef(onAuthError);
     onAuthErrorRef.current = onAuthError;
 
@@ -76,13 +77,17 @@ export function PlaylistPickerPage({ token, onSelected, onAuthError }: PlaylistP
 
     const handleSelect = async (playlist: any) => {
         setSelecting(true);
+        setLoadProgress({ loaded: 0, total: playlist.tracks?.total ?? playlist.items?.total ?? 0 });
         try {
             const tracks: any[] = [];
             let data = await SpotifyService.getPlaylistTracks(playlist.id);
+            const total = typeof data.total === 'number' ? data.total : (playlist.tracks?.total ?? playlist.items?.total ?? 0);
             (data.items || []).forEach((i: any) => { const t = i.track || i.item; if (t?.id) tracks.push(t); });
+            setLoadProgress({ loaded: tracks.length, total: Math.max(total, tracks.length) });
             while (data.next) {
                 data = await SpotifyService.getPlaylistTracksPage(data.next);
                 (data.items || []).forEach((i: any) => { const t = i.track || i.item; if (t?.id) tracks.push(t); });
+                setLoadProgress({ loaded: tracks.length, total: Math.max(total, tracks.length) });
             }
             if (tracks.length < 2) {
                 Alert.alert('Not enough tracks', 'Pick a playlist with at least 2 tracks to create a contest.');
@@ -112,14 +117,29 @@ export function PlaylistPickerPage({ token, onSelected, onAuthError }: PlaylistP
             if (isAuthError(err)) onAuthError();
         } finally {
             setSelecting(false);
+            setLoadProgress(null);
         }
     };
 
     if (loading || selecting) {
+        const pct = loadProgress && loadProgress.total > 0
+            ? Math.min(100, Math.round((loadProgress.loaded / loadProgress.total) * 100))
+            : 0;
         return (
             <View style={styles.centered}>
                 <ActivityIndicator size="large" color={theme.colors.accent} />
-                <Text style={styles.loadingText}>{selecting ? 'Loading tracks...' : 'Loading playlists...'}</Text>
+                <Text style={styles.loadingText}>
+                    {selecting
+                        ? (loadProgress && loadProgress.total > 0
+                            ? `Loading tracks... ${loadProgress.loaded} / ${loadProgress.total} (${pct}%)`
+                            : 'Loading tracks...')
+                        : 'Loading playlists...'}
+                </Text>
+                {selecting && loadProgress && loadProgress.total > 0 ? (
+                    <View style={styles.progressTrack}>
+                        <View style={[styles.progressFill, { width: `${pct}%` }]} />
+                    </View>
+                ) : null}
             </View>
         );
     }
@@ -196,6 +216,19 @@ export function PlaylistPickerPage({ token, onSelected, onAuthError }: PlaylistP
 const styles = StyleSheet.create({
     centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
     loadingText: { color: theme.colors.textSecondary, marginTop: theme.spacing(3) },
+    progressTrack: {
+        width: '70%',
+        height: 6,
+        backgroundColor: theme.colors.surfaceSubtle,
+        borderRadius: 3,
+        overflow: 'hidden',
+        marginTop: 12,
+    },
+    progressFill: {
+        height: '100%',
+        backgroundColor: theme.colors.accent,
+        borderRadius: 3,
+    },
     emptyText: { color: theme.colors.textMuted },
     tabBar: {
         flexDirection: 'row',

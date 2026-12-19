@@ -11,6 +11,7 @@ type PlayingListener = (url: string | null) => void;
 class AudioPreview {
     private currentUrl: string | null = null;
     private listeners = new Set<PlayingListener>();
+    private playSeq = 0;
 
     // Web
     private webAudio: HTMLAudioElement | null = null;
@@ -36,9 +37,11 @@ class AudioPreview {
     }
 
     async play(url: string): Promise<void> {
+        const seq = ++this.playSeq;
         if (Platform.OS === 'web') {
             try {
-                await this.stop();
+                await this.stopInternal();
+                if (seq !== this.playSeq) return;
                 const audio = new Audio(url);
                 audio.onended = () => {
                     if (this.webAudio === audio) {
@@ -55,16 +58,31 @@ class AudioPreview {
                 this.webAudio = audio;
                 this.notify(url);
                 await audio.play();
+                if (seq !== this.playSeq) {
+                    audio.onended = null;
+                    audio.onerror = null;
+                    try { audio.pause(); } catch {}
+                    if (this.webAudio === audio) {
+                        this.webAudio = null;
+                    }
+                }
             } catch (err) {
-                this.webAudio = null;
-                this.notify(null);
-                throw err instanceof Error ? err : new Error('Web audio playback failed');
+                if (seq === this.playSeq) {
+                    this.webAudio = null;
+                    this.notify(null);
+                    throw err instanceof Error ? err : new Error('Web audio playback failed');
+                }
             }
             return;
         }
 
-        await this.stop();
+        await this.stopInternal();
+        if (seq !== this.playSeq) return;
         const player = createAudioPlayer({ uri: url });
+        if (seq !== this.playSeq) {
+            try { player.remove(); } catch {}
+            return;
+        }
         this.nativePlayer = player;
         this.nativeStatusSub = player.addListener('playbackStatusUpdate', (status) => {
             if (status.didJustFinish) {
@@ -76,6 +94,11 @@ class AudioPreview {
     }
 
     async stop(): Promise<void> {
+        this.playSeq += 1;
+        await this.stopInternal();
+    }
+
+    private async stopInternal(): Promise<void> {
         if (Platform.OS === 'web') {
             if (this.webAudio) {
                 const audio = this.webAudio;

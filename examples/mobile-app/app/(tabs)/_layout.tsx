@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { requestSessionsList } from '@/src/screens/VotingScreen';
 import { theme } from '@/src/theme';
 
 export default function TabsLayout() {
@@ -10,6 +11,13 @@ export default function TabsLayout() {
                 tabBarStyle: {
                     backgroundColor: theme.colors.surface,
                     borderTopColor: theme.colors.border,
+                    height: 62,
+                    paddingTop: 6,
+                    paddingBottom: 8,
+                },
+                tabBarLabelStyle: {
+                    fontSize: 11,
+                    fontWeight: '600',
                 },
                 tabBarActiveTintColor: theme.colors.accent,
                 tabBarInactiveTintColor: theme.colors.textMuted,
@@ -17,6 +25,11 @@ export default function TabsLayout() {
         >
             <Tabs.Screen
                 name="sessions"
+                listeners={{
+                    tabPress: () => {
+                        requestSessionsList();
+                    },
+                }}
                 options={{
                     title: 'Sessions',
                     tabBarIcon: ({ color, size }) => (

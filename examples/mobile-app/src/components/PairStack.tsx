@@ -6,7 +6,6 @@ import {
     StyleSheet,
     TouchableOpacity,
     Pressable,
-    ActivityIndicator,
     Alert,
     Platform,
     useWindowDimensions,
@@ -49,16 +48,14 @@ const TrackCard: React.FC<{
     isPlaying: boolean;
     isLoading: boolean;
     onPlayToggle: (item: ItemMetadata) => void;
-    onPress?: () => void;
-    disabled?: boolean;
     artRadius: number;
-}> = ({ item, animKey, isHighlighted, isDimmed, isPlaying, isLoading, onPlayToggle, onPress, disabled, artRadius }) => {
+}> = ({ item, animKey, isHighlighted, isDimmed, isPlaying, isLoading, onPlayToggle, artRadius }) => {
     const { url: resolvedUrl, resolving } = useResolvedPreviewUrl({
         name: item.name,
         artist: item.artist,
         existingUrl: item.previewUrl,
     });
-    const showPlayBtn = !!resolvedUrl || resolving;
+    const canPreview = !!resolvedUrl || resolving;
     const busy = resolving || isLoading;
 
     const handlePlay = () => {
@@ -66,101 +63,78 @@ const TrackCard: React.FC<{
         onPlayToggle({ ...item, previewUrl: resolvedUrl });
     };
 
-    const cardBody = (
-        <Animated.View
-            entering={FadeIn.duration(300)}
-            exiting={FadeOut.duration(200)}
-            key={animKey}
-            style={[
-                styles.card,
-                isHighlighted && styles.cardHighlighted,
-                isDimmed && styles.cardDimmed,
-            ]}
-        >
-            {/* Unobstructed artwork with 4px (small/medium) or 8px (large) corner radius */}
-            {item.imageUrl ? (
-                <Image
-                    source={{ uri: item.imageUrl }}
-                    style={[styles.albumArt, { borderRadius: artRadius }]}
-                />
-            ) : (
-                <View style={[styles.albumArtPlaceholder, { borderRadius: artRadius }]} />
-            )}
-
-            <View style={styles.trackInfo}>
-                <TouchableOpacity
-                    onPress={(e: any) => {
-                        if (e?.stopPropagation) e.stopPropagation();
-                        showFullMetadata(item);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={`View full details for ${item.name}`}
-                >
-                    <View style={styles.titleRow}>
-                        <Text style={styles.trackName} numberOfLines={2}>
-                            {item.name}
-                        </Text>
-                        {item.explicit ? <ExplicitBadge /> : null}
-                    </View>
-                    <Text style={styles.artistName} numberOfLines={1}>{item.artist ?? '—'}</Text>
-                    <Text style={styles.albumName} numberOfLines={1}>{item.album ?? '—'}</Text>
-                </TouchableOpacity>
-
-                <View style={styles.controlsRow}>
-                    <OpenSpotifyLink
-                        trackId={item.id}
-                        externalUrl={item.externalUrl}
-                        label="OPEN SPOTIFY"
-                    />
-                    {showPlayBtn ? (
-                        <TouchableOpacity
-                            style={[styles.playBtn, isPlaying && styles.playBtnActive]}
-                            onPress={(e: any) => {
-                                if (e?.stopPropagation) e.stopPropagation();
-                                handlePlay();
-                            }}
-                            disabled={busy}
-                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                            accessibilityRole="button"
-                            accessibilityLabel={isPlaying ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
-                        >
-                            {busy ? (
-                                <ActivityIndicator size="small" color={theme.colors.accentText} />
-                            ) : (
-                                <Text style={styles.playText}>{isPlaying ? '■' : '▶'}</Text>
-                            )}
-                        </TouchableOpacity>
-                    ) : null}
-                </View>
-            </View>
-        </Animated.View>
+    const artwork = item.imageUrl ? (
+        <Image
+            source={{ uri: item.imageUrl }}
+            style={[styles.albumArt, { borderRadius: artRadius }]}
+        />
+    ) : (
+        <View style={[styles.albumArtPlaceholder, { borderRadius: artRadius }]} />
     );
 
-    if (onPress) {
-        return (
-            <Pressable
-                style={styles.cardPressable}
-                onPress={onPress}
-                disabled={disabled}
-                accessibilityRole="button"
-                accessibilityLabel={`Choose ${item.name}${item.artist ? ` by ${item.artist}` : ''}`}
-                accessibilityState={{ selected: isHighlighted, disabled: !!disabled }}
+    // Tapping the artwork toggles preview playback; interactive controls remain
+    // siblings so HTML never renders nested <button>/<a> elements on web.
+    return (
+        <View style={styles.cardWrapper}>
+            <Animated.View
+                entering={FadeIn.duration(300)}
+                exiting={FadeOut.duration(200)}
+                key={animKey}
+                style={[
+                    styles.card,
+                    isHighlighted && styles.cardHighlighted,
+                    isPlaying && styles.cardPlaying,
+                    isDimmed && styles.cardDimmed,
+                ]}
             >
-                {cardBody}
-            </Pressable>
-        );
-    }
+                {canPreview ? (
+                    <Pressable
+                        onPress={handlePlay}
+                        disabled={busy}
+                        accessibilityRole="button"
+                        accessibilityLabel={isPlaying ? `Stop preview of ${item.name}` : `Play preview of ${item.name}`}
+                        accessibilityState={{ busy, selected: isPlaying }}
+                    >
+                        {artwork}
+                    </Pressable>
+                ) : (
+                    artwork
+                )}
 
-    return <View style={styles.cardPressable}>{cardBody}</View>;
+                <View style={styles.trackInfo}>
+                    <TouchableOpacity
+                        onPress={() => showFullMetadata(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`View full details for ${item.name}`}
+                    >
+                        <View style={styles.titleRow}>
+                            <Text style={styles.trackName} numberOfLines={2}>
+                                {item.name}
+                            </Text>
+                            {item.explicit ? <ExplicitBadge /> : null}
+                        </View>
+                        <Text style={styles.artistName} numberOfLines={1}>{item.artist ?? '—'}</Text>
+                        <Text style={styles.albumName} numberOfLines={1}>{item.album ?? '—'}</Text>
+                    </TouchableOpacity>
+
+                    <View style={styles.controlsRow}>
+                        <OpenSpotifyLink
+                            trackId={item.id}
+                            externalUrl={item.externalUrl}
+                            label="OPEN SPOTIFY"
+                            style={styles.spotifyLink}
+                        />
+                    </View>
+                </View>
+            </Animated.View>
+        </View>
+    );
 };
 
 export const PairStack: React.FC<PairStackProps> = ({
     itemA,
     itemB,
     highlightedSide = null,
-    onSelectA,
-    onSelectB,
-    disabled,
 }) => {
     const { width } = useWindowDimensions();
     const artRadius = theme.artworkRadius(width);
@@ -196,8 +170,6 @@ export const PairStack: React.FC<PairStackProps> = ({
                 isPlaying={isTrackPlaying(queryA)}
                 isLoading={isTrackLoading(queryA)}
                 onPlayToggle={handlePlayToggle}
-                onPress={onSelectA}
-                disabled={disabled}
                 artRadius={artRadius}
             />
             <View style={styles.vsContainer}>
@@ -211,8 +183,6 @@ export const PairStack: React.FC<PairStackProps> = ({
                 isPlaying={isTrackPlaying(queryB)}
                 isLoading={isTrackLoading(queryB)}
                 onPlayToggle={handlePlayToggle}
-                onPress={onSelectB}
-                disabled={disabled}
                 artRadius={artRadius}
             />
         </View>
@@ -221,15 +191,17 @@ export const PairStack: React.FC<PairStackProps> = ({
 
 const styles = StyleSheet.create({
     container: {
-        flex: 1,
         flexDirection: 'row',
         alignItems: 'stretch',
+        justifyContent: 'center',
         paddingHorizontal: 12,
-        paddingVertical: 16,
+        paddingVertical: 10,
         gap: 8,
+        flexShrink: 0,
     },
-    cardPressable: {
+    cardWrapper: {
         flex: 1,
+        minWidth: 0,
     },
     card: {
         flex: 1,
@@ -238,10 +210,14 @@ const styles = StyleSheet.create({
         borderWidth: 1.5,
         borderColor: theme.colors.border,
         padding: 10,
+        justifyContent: 'space-between',
     },
     cardHighlighted: {
         borderColor: theme.colors.accent,
         borderWidth: 2.5,
+    },
+    cardPlaying: {
+        borderColor: theme.colors.accent,
     },
     cardDimmed: {
         opacity: 0.6,
@@ -284,24 +260,11 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginTop: 10,
+        marginTop: 12,
         gap: 6,
     },
-    playBtn: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
-        backgroundColor: theme.colors.accent,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    playBtnActive: {
-        backgroundColor: '#FFFFFF',
-    },
-    playText: {
-        color: theme.colors.accentText,
-        fontWeight: '800',
-        fontSize: 12,
+    spotifyLink: {
+        alignSelf: 'center',
     },
     vsContainer: {
         justifyContent: 'center',

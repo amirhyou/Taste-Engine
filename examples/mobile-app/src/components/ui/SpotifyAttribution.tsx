@@ -169,7 +169,8 @@ const styles = StyleSheet.create({
         paddingHorizontal: 4,
         paddingVertical: 1,
         marginLeft: 4,
-        alignSelf: 'center',
+        marginTop: 3,
+        alignSelf: 'flex-start',
     },
     explicitText: {
         color: '#f5f6f7',
