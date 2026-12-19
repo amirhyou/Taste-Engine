@@ -1,18 +1,28 @@
 import React from 'react';
-import { TouchableOpacity, Text, StyleSheet, ViewStyle } from 'react-native';
+import { TouchableOpacity, Text, StyleSheet, ViewStyle, StyleProp } from 'react-native';
 import { theme } from '../../theme';
 
 interface ButtonProps {
     label: string;
     onPress: () => void;
     kind?: 'primary' | 'secondary';
-    style?: ViewStyle;
+    style?: StyleProp<ViewStyle>;
+    disabled?: boolean;
 }
 
-export function Button({ label, onPress, kind = 'primary', style }: ButtonProps) {
+export function Button({ label, onPress, kind = 'primary', style, disabled }: ButtonProps) {
     const isPrimary = kind === 'primary';
     return (
-        <TouchableOpacity onPress={onPress} style={[styles.base, isPrimary ? styles.primary : styles.secondary, style]}>
+        <TouchableOpacity
+            onPress={onPress}
+            disabled={disabled}
+            style={[
+                styles.base,
+                isPrimary ? styles.primary : styles.secondary,
+                disabled && styles.disabled,
+                style,
+            ]}
+        >
             <Text style={isPrimary ? styles.primaryText : styles.secondaryText}>{label}</Text>
         </TouchableOpacity>
     );
@@ -33,6 +43,9 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: theme.colors.border,
         backgroundColor: 'transparent',
+    },
+    disabled: {
+        opacity: 0.45,
     },
     primaryText: {
         color: theme.colors.accentText,

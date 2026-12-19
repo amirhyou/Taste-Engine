@@ -9,15 +9,17 @@ export const SpotifyExportService = {
         engine: Engine,
         originalPlaylistId: string,
         k: number,
-        originalPlaylistName?: string
+        originalPlaylistName?: string,
+        customPlaylistName?: string
     ) => {
         const status = engine.status();
         const topKIds = status.fullRanking.slice(0, k);
         const uris = topKIds.map((id: string) => `spotify:track:${id}`);
 
         // 1. Determine target playlist name
+        const trimmedCustom = customPlaylistName?.trim();
         const baseName = originalPlaylistName || 'Taste Engine';
-        const playlistName = `${baseName}: Top ${k}`;
+        const playlistName = trimmedCustom && trimmedCustom.length > 0 ? trimmedCustom : `${baseName}: Top ${k}`;
 
         // 2. Try to find an existing playlist with that name (first page)
         const existingList = await SpotifyService.getPlaylists();

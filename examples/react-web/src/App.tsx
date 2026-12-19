@@ -44,12 +44,7 @@ function App() {
     setStatus(engine.status(Date.now() + nowOffset));
   }, [halfLife, driftRate, engine, nowOffset]);
 
-  const handleVote = useCallback(() => {
-    // Map slider -1..1 to 'a' vs 'b' with strength
-    // strength is magnitude 
-    const result = sliderValue < 0 ? 'a' : sliderValue > 0 ? 'b' : 'tie';
-    const strength = Math.abs(sliderValue);
-
+  const submitChoice = useCallback((result: 'a' | 'b' | 'tie' | 'skip', strength?: number) => {
     const now = Date.now() + nowOffset;
     engine.ingest({
       a: nextPair.a,
@@ -61,9 +56,40 @@ function App() {
 
     setNextPair(engine.nextPair());
     setStatus(engine.status(now));
-    setVoteCount(v => v + 1);
+    if (result !== 'skip') {
+      setVoteCount(v => v + 1);
+    }
     setSliderValue(0); // Reset slider
-  }, [nextPair, sliderValue, engine]);
+  }, [nextPair, engine, nowOffset]);
+
+  const handleVote = useCallback(() => {
+    // Map slider -1..1 to 'a' vs 'b' with strength
+    const result = sliderValue < 0 ? 'a' : sliderValue > 0 ? 'b' : 'tie';
+    const strength = Math.abs(sliderValue);
+    submitChoice(result, strength);
+  }, [sliderValue, submitChoice]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        submitChoice('a', 1.0);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        submitChoice('b', 1.0);
+      } else if (e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        submitChoice('skip');
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        handleVote();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [submitChoice, handleVote]);
 
   return (
     <div className="container">
@@ -76,15 +102,23 @@ function App() {
         <div className="left-panel">
           <section className="voter-advanced">
             <div className="comparison-display">
-              <div className={`choice-card ${sliderValue < 0 ? 'active' : ''}`}>
-                <span className="label">Option A</span>
+              <button
+                type="button"
+                className={`choice-card clickable ${sliderValue < 0 ? 'active' : ''}`}
+                onClick={() => submitChoice('a', 1.0)}
+              >
+                <span className="label">Option A (←)</span>
                 <span className="name">{nextPair.a}</span>
-              </div>
+              </button>
               <div className="vs-circle">VS</div>
-              <div className={`choice-card ${sliderValue > 0 ? 'active' : ''}`}>
-                <span className="label">Option B</span>
+              <button
+                type="button"
+                className={`choice-card clickable ${sliderValue > 0 ? 'active' : ''}`}
+                onClick={() => submitChoice('b', 1.0)}
+              >
+                <span className="label">Option B (→)</span>
                 <span className="name">{nextPair.b}</span>
-              </div>
+              </button>
             </div>
 
             <div className="slider-container">
@@ -102,9 +136,14 @@ function App() {
                 onChange={(e) => setSliderValue(parseFloat(e.target.value))}
                 className="preference-slider"
               />
-              <button className="confirm-btn" onClick={handleVote}>
-                Confirm Preference
-              </button>
+              <div className="voter-actions">
+                <button className="confirm-btn" onClick={handleVote}>
+                  Confirm Preference (Enter)
+                </button>
+                <button className="secondary-btn skip-btn" onClick={() => submitChoice('skip')}>
+                  Skip Pair (S)
+                </button>
+              </div>
             </div>
           </section>
 
@@ -198,6 +237,23 @@ function App() {
               <span className="value">{voteCount}</span>
             </div>
           </div>
+
+          {(status.cycles.length > 0 || status.contested.length > 0) && (
+            <div className="insights-box">
+              {status.cycles.length > 0 && (
+                <div className="insight-item">
+                  <strong>Preference Cycles ({status.cycles.length}):</strong>{' '}
+                  {status.cycles.map((c) => c.join(' > ')).join(' | ')}
+                </div>
+              )}
+              {status.contested.length > 0 && (
+                <div className="insight-item">
+                  <strong>Contested near Top {k}:</strong>{' '}
+                  {status.contested.join(', ')}
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </main>
 

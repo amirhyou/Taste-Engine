@@ -1,10 +1,11 @@
 import React from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Linking, ScrollView, Image } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Linking, ScrollView, Image, TextInput, TouchableOpacity, Alert } from 'react-native';
 import { useSpotifyAuth } from '../services/spotifyAuth';
 import { SpotifyExportService } from '../services/spotifyExport';
 import { engineManager, ItemMetadata } from '../services/engineManager';
 import { sessionManager } from '../services/sessionManager';
 import { sessionController } from '../services/sessionController';
+import { audioPreview } from '../services/audioPreview';
 import { Screen } from '../components/ui/Screen';
 import { Button } from '../components/ui/Button';
 import { theme } from '../theme';
@@ -18,6 +19,10 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
     const [exporting, setExporting] = React.useState(false);
     const [result, setResult] = React.useState<{ success: boolean; url?: string; message?: string } | null>(null);
     const [topK, setTopK] = React.useState<ItemMetadata[]>([]);
+    const [exportName, setExportName] = React.useState('');
+    const [playingUrl, setPlayingUrl] = React.useState<string | null>(null);
+    const [stability, setStability] = React.useState(0);
+    const [voteCount, setVoteCount] = React.useState(0);
     const contestedItems = sessionController.getContestedItems();
 
     React.useEffect(() => {
@@ -26,10 +31,37 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
             const k = engine.snapshot().config.k;
             const ranking = engine.status().fullRanking.slice(0, k);
             setTopK(ranking.map(id => sessionController.getMetadata(id)));
+            setStability(sessionController.getStability());
+            setVoteCount(sessionController.getVoteCount());
+            const playlistId = engineManager.getCurrentPlaylistId();
+            const originalName = playlistId ? sessionManager.getSession(playlistId)?.playlistName : undefined;
+            setExportName(`${originalName || 'Taste Engine'}: Top ${k}`);
         } catch (err) {
             console.warn('[ResultScreen] Unable to load top-k ranking', err);
         }
+        return () => {
+            void audioPreview.stop();
+        };
     }, []);
+
+    const handleTogglePreview = async (url?: string) => {
+        if (!url) {
+            Alert.alert('No preview available');
+            return;
+        }
+        try {
+            if (playingUrl === url) {
+                await audioPreview.stop();
+                setPlayingUrl(null);
+            } else {
+                await audioPreview.play(url);
+                setPlayingUrl(url);
+            }
+        } catch (err) {
+            setPlayingUrl(null);
+            Alert.alert('Playback failed', err instanceof Error ? err.message : 'Unknown error');
+        }
+    };
 
     const handleExport = async () => {
         setExporting(true);
@@ -38,7 +70,7 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
             const playlistId = engineManager.getCurrentPlaylistId() || 'default';
             const k = engine.snapshot().config.k;
             const originalName = sessionManager.getSession(playlistId)?.playlistName;
-            const res = await SpotifyExportService.exportResults(engine, playlistId, k, originalName);
+            const res = await SpotifyExportService.exportResults(engine, playlistId, k, originalName, exportName);
             setResult({ success: true, url: res.external_urls.spotify });
             sessionManager.archiveSession(playlistId);
         } catch (err) {
@@ -80,7 +112,9 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
         <Screen>
             <ScrollView contentContainerStyle={styles.scroll}>
                 <Text style={styles.title}>Session Complete</Text>
-                <Text style={styles.subtitle}>You've reached a stable ranking.</Text>
+                <Text style={styles.subtitle}>
+                    {stability}% stability · {voteCount} votes cast
+                </Text>
 
                 {result?.success === false && (
                     <View style={styles.errorBox}>
@@ -112,6 +146,17 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
                                     <Text style={styles.trackName} numberOfLines={1}>{item.name}</Text>
                                     <Text style={styles.trackArtist} numberOfLines={1}>{item.artist}</Text>
                                 </View>
+                                {item.previewUrl ? (
+                                    <TouchableOpacity
+                                        style={[styles.playBtn, playingUrl === item.previewUrl && styles.playBtnActive]}
+                                        onPress={() => handleTogglePreview(item.previewUrl)}
+                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                    >
+                                        <Text style={styles.playText}>
+                                            {playingUrl === item.previewUrl ? '■' : '▶'}
+                                        </Text>
+                                    </TouchableOpacity>
+                                ) : null}
                             </View>
                         ))}
                     </View>
@@ -131,10 +176,33 @@ export default function ResultScreen({ onRestart }: ResultScreenProps) {
                                     <Text style={styles.trackName} numberOfLines={1}>{item.name}</Text>
                                     <Text style={styles.trackArtist} numberOfLines={1}>{item.artist}</Text>
                                 </View>
+                                {item.previewUrl ? (
+                                    <TouchableOpacity
+                                        style={[styles.playBtn, playingUrl === item.previewUrl && styles.playBtnActive]}
+                                        onPress={() => handleTogglePreview(item.previewUrl)}
+                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                    >
+                                        <Text style={styles.playText}>
+                                            {playingUrl === item.previewUrl ? '■' : '▶'}
+                                        </Text>
+                                    </TouchableOpacity>
+                                ) : null}
                             </View>
                         ))}
                     </View>
                 )}
+
+                <View style={styles.card}>
+                    <Text style={styles.cardTitle}>Export Playlist Name</Text>
+                    <TextInput
+                        style={styles.nameInput}
+                        value={exportName}
+                        onChangeText={setExportName}
+                        placeholder="Playlist name"
+                        placeholderTextColor={theme.colors.textMuted}
+                        maxLength={100}
+                    />
+                </View>
 
                 <View style={styles.actions}>
                     <Button label="Export to Spotify" onPress={handleExport} style={styles.fullWidth} />
@@ -150,6 +218,7 @@ const styles = StyleSheet.create({
     scroll: {
         padding: theme.spacing(5),
         paddingTop: theme.spacing(10),
+        paddingBottom: theme.spacing(12),
     },
     centered: {
         flex: 1,
@@ -254,8 +323,35 @@ const styles = StyleSheet.create({
         fontSize: 12,
         marginTop: 2,
     },
+    playBtn: {
+        width: 30,
+        height: 30,
+        borderRadius: 15,
+        backgroundColor: theme.colors.accent,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginLeft: theme.spacing(2),
+    },
+    playBtnActive: {
+        backgroundColor: '#FFFFFF',
+    },
+    playText: {
+        color: theme.colors.accentText,
+        fontWeight: '800',
+        fontSize: 11,
+    },
+    nameInput: {
+        backgroundColor: theme.colors.surfaceSubtle,
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        borderRadius: theme.radius.md,
+        paddingHorizontal: theme.spacing(3),
+        paddingVertical: theme.spacing(2.5),
+        color: theme.colors.textPrimary,
+        fontSize: 14,
+        marginTop: theme.spacing(2),
+    },
     actions: {
         marginTop: theme.spacing(2),
-        marginBottom: theme.spacing(8),
     },
 });

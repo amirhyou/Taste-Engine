@@ -360,3 +360,43 @@ footer {
   justify-content: center;
   gap: 1rem;
 }
+
+.choice-card.clickable {
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+
+.choice-card.clickable:hover {
+  border-color: var(--primary);
+}
+
+.voter-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.voter-actions .confirm-btn {
+  flex: 1;
+}
+
+.skip-btn {
+  white-space: nowrap;
+}
+
+.insights-box {
+  margin-top: 1.25rem;
+  padding: 0.9rem 1rem;
+  border-radius: 0.75rem;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.insight-item {
+  color: #fde68a;
+}

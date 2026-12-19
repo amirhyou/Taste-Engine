@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Image, StyleSheet, TouchableOpacity, Alert, Platform } from 'react-native';
+import { View, Text, Image, StyleSheet, TouchableOpacity, Alert, Pressable } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { ItemMetadata } from '../services/engineManager';
 import { audioPreview } from '../services/audioPreview';
@@ -8,32 +8,40 @@ import { theme } from '../theme';
 interface PairStackProps {
     itemA: ItemMetadata;
     itemB: ItemMetadata;
+    highlightedSide?: 'a' | 'b' | null;
+    onSelectA?: () => void;
+    onSelectB?: () => void;
+    disabled?: boolean;
 }
 
-const TrackCard: React.FC<{ item: ItemMetadata; animKey: string }> = ({ item, animKey }) => {
-    const handlePlay = async () => {
-        if (Platform.OS === 'web') {
-            Alert.alert('Preview not available on web build');
-            return;
-        }
+const TrackCard: React.FC<{
+    item: ItemMetadata;
+    animKey: string;
+    isHighlighted: boolean;
+    isDimmed: boolean;
+    isPlaying: boolean;
+    onPlayToggle: (url: string) => void;
+    onPress?: () => void;
+    disabled?: boolean;
+}> = ({ item, animKey, isHighlighted, isDimmed, isPlaying, onPlayToggle, onPress, disabled }) => {
+    const handlePlay = () => {
         if (!item.previewUrl) {
             Alert.alert('No preview available');
             return;
         }
-        try {
-            await audioPreview.play(item.previewUrl);
-        } catch (err) {
-            const msg = err instanceof Error ? err.message : 'Unknown error';
-            Alert.alert('Playback failed', msg);
-        }
+        onPlayToggle(item.previewUrl);
     };
 
-    return (
+    const cardBody = (
         <Animated.View
-            entering={FadeIn.duration(400)}
-            exiting={FadeOut.duration(400)}
+            entering={FadeIn.duration(300)}
+            exiting={FadeOut.duration(200)}
             key={animKey}
-            style={styles.card}
+            style={[
+                styles.card,
+                isHighlighted && styles.cardHighlighted,
+                isDimmed && styles.cardDimmed,
+            ]}
         >
             <View>
                 {item.imageUrl ? (
@@ -43,11 +51,14 @@ const TrackCard: React.FC<{ item: ItemMetadata; animKey: string }> = ({ item, an
                 )}
                 {item.previewUrl ? (
                     <TouchableOpacity
-                        style={styles.playBtn}
-                        onPress={handlePlay}
+                        style={[styles.playBtn, isPlaying && styles.playBtnActive]}
+                        onPress={(e: any) => {
+                            if (e?.stopPropagation) e.stopPropagation();
+                            handlePlay();
+                        }}
                         hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                     >
-                        <Text style={styles.playText}>▶</Text>
+                        <Text style={styles.playText}>{isPlaying ? '■' : '▶'}</Text>
                     </TouchableOpacity>
                 ) : null}
             </View>
@@ -58,16 +69,82 @@ const TrackCard: React.FC<{ item: ItemMetadata; animKey: string }> = ({ item, an
             </View>
         </Animated.View>
     );
+
+    if (onPress) {
+        return (
+            <Pressable
+                style={styles.cardPressable}
+                onPress={onPress}
+                disabled={disabled}
+            >
+                {cardBody}
+            </Pressable>
+        );
+    }
+
+    return <View style={styles.cardPressable}>{cardBody}</View>;
 };
 
-export const PairStack: React.FC<PairStackProps> = ({ itemA, itemB }) => {
+export const PairStack: React.FC<PairStackProps> = ({
+    itemA,
+    itemB,
+    highlightedSide = null,
+    onSelectA,
+    onSelectB,
+    disabled,
+}) => {
+    const [playingUrl, setPlayingUrl] = React.useState<string | null>(null);
+
+    // Stop playback whenever the pair changes or the component unmounts
+    React.useEffect(() => {
+        setPlayingUrl(null);
+        void audioPreview.stop();
+        return () => {
+            void audioPreview.stop();
+        };
+    }, [itemA.id, itemB.id]);
+
+    const handlePlayToggle = async (url: string) => {
+        try {
+            if (playingUrl === url) {
+                await audioPreview.stop();
+                setPlayingUrl(null);
+            } else {
+                await audioPreview.play(url);
+                setPlayingUrl(url);
+            }
+        } catch (err) {
+            setPlayingUrl(null);
+            const msg = err instanceof Error ? err.message : 'Unknown error';
+            Alert.alert('Playback failed', msg);
+        }
+    };
+
     return (
         <View style={styles.container}>
-            <TrackCard item={itemA} animKey={`a-${itemA.id}`} />
+            <TrackCard
+                item={itemA}
+                animKey={`a-${itemA.id}`}
+                isHighlighted={highlightedSide === 'a'}
+                isDimmed={highlightedSide === 'b'}
+                isPlaying={!!itemA.previewUrl && playingUrl === itemA.previewUrl}
+                onPlayToggle={handlePlayToggle}
+                onPress={onSelectA}
+                disabled={disabled}
+            />
             <View style={styles.vsContainer}>
                 <Text style={styles.vsText}>VS</Text>
             </View>
-            <TrackCard item={itemB} animKey={`b-${itemB.id}`} />
+            <TrackCard
+                item={itemB}
+                animKey={`b-${itemB.id}`}
+                isHighlighted={highlightedSide === 'b'}
+                isDimmed={highlightedSide === 'a'}
+                isPlaying={!!itemB.previewUrl && playingUrl === itemB.previewUrl}
+                onPlayToggle={handlePlayToggle}
+                onPress={onSelectB}
+                disabled={disabled}
+            />
         </View>
     );
 };
@@ -81,13 +158,23 @@ const styles = StyleSheet.create({
         paddingVertical: 16,
         gap: 8,
     },
+    cardPressable: {
+        flex: 1,
+    },
     card: {
         flex: 1,
         backgroundColor: '#191414',
         borderRadius: 16,
-        borderWidth: 1,
-        borderColor: '#1DB954',
+        borderWidth: 1.5,
+        borderColor: theme.colors.border,
         overflow: 'hidden',
+    },
+    cardHighlighted: {
+        borderColor: theme.colors.accent,
+        borderWidth: 2.5,
+    },
+    cardDimmed: {
+        opacity: 0.6,
     },
     albumArt: {
         width: '100%',
@@ -109,15 +196,13 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'center',
     },
-    playBtnDisabled: {
-        backgroundColor: theme.colors.surfaceSubtle,
+    playBtnActive: {
+        backgroundColor: '#FFFFFF',
     },
     playText: {
         color: theme.colors.accentText,
         fontWeight: '800',
-    },
-    playTextDisabled: {
-        color: theme.colors.textSecondary,
+        fontSize: 13,
     },
     trackInfo: {
         padding: 12,
@@ -131,7 +216,7 @@ const styles = StyleSheet.create({
         marginBottom: 4,
     },
     artistName: {
-        color: '#1DB954',
+        color: theme.colors.accent,
         fontSize: 13,
         marginBottom: 2,
     },

@@ -55,7 +55,7 @@ export function ContestHubScreen() {
             const meta = await socialApi.getContestByInvite(code);
             setJoinCode('');
             router.push({ pathname: '/(tabs)/contests/[id]', params: { id: meta.id } } as any);
-        } catch (e) {
+        } catch {
             Alert.alert('Invalid code', 'No contest found with that invite code.');
         } finally {
             setJoining(false);
@@ -66,14 +66,22 @@ export function ContestHubScreen() {
         router.push({ pathname: '/(tabs)/contests/[id]', params: { id: contest.id } } as any);
     };
 
-    return (
-        <Screen>
+    const myIds = React.useMemo(() => new Set(myContests.map(c => c.id)), [myContests]);
+    const activeMyContests = React.useMemo(() => myContests.filter(c => !c.closed), [myContests]);
+    const closedMyContests = React.useMemo(() => myContests.filter(c => c.closed), [myContests]);
+    const discoverItems = React.useMemo(
+        () => contests.filter(c => !myIds.has(c.id)),
+        [contests, myIds]
+    );
+
+    const header = (
+        <View>
             <View style={styles.header}>
                 <Text style={styles.title}>Contests</Text>
             </View>
 
             {!token ? (
-                <View style={styles.centered}>
+                <View style={styles.connectBox}>
                     <Text style={styles.emptyText}>Connect Spotify to create contests</Text>
                     <View style={styles.gap} />
                     <Button label="Connect Spotify" onPress={() => promptAsync()} />
@@ -108,12 +116,12 @@ export function ContestHubScreen() {
                 </TouchableOpacity>
             </View>
 
-            {myContests.filter(c => !c.closed).length > 0 && (
+            {activeMyContests.length > 0 && (
                 <>
                     <View style={styles.sectionHeader}>
                         <Text style={styles.sectionTitle}>My Contests</Text>
                     </View>
-                    {myContests.filter(c => !c.closed).map(contest => (
+                    {activeMyContests.map(contest => (
                         <ListItem
                             key={contest.id}
                             title={contest.title}
@@ -127,12 +135,12 @@ export function ContestHubScreen() {
                 </>
             )}
 
-            {myContests.filter(c => c.closed).length > 0 && (
+            {closedMyContests.length > 0 && (
                 <>
                     <View style={styles.sectionHeader}>
                         <Text style={styles.sectionTitle}>Completed</Text>
                     </View>
-                    {myContests.filter(c => c.closed).map(contest => (
+                    {closedMyContests.map(contest => (
                         <ListItem
                             key={contest.id}
                             title={contest.title}
@@ -152,42 +160,55 @@ export function ContestHubScreen() {
                     <Text style={styles.refreshText}>Refresh</Text>
                 </TouchableOpacity>
             </View>
+        </View>
+    );
 
-            {discoverLoading ? (
-                <ActivityIndicator size="large" color={theme.colors.accent} style={styles.spinner} />
-            ) : discoverError ? (
-                <View style={styles.centered}>
-                    <Text style={styles.errorText}>{discoverError}</Text>
-                    <View style={styles.gap} />
-                    <Button label="Retry" onPress={loadDiscover} kind="secondary" />
-                </View>
-            ) : contests.length === 0 ? (
-                <View style={styles.centered}>
-                    <Text style={styles.emptyText}>No public contests yet.</Text>
-                    <Text style={styles.emptySubText}>Create one and publish it!</Text>
-                </View>
-            ) : (
-                <FlatList
-                    data={contests}
-                    keyExtractor={(item) => item.id}
-                    renderItem={({ item }) => (
-                        <ListItem
-                            title={item.title || 'Untitled Contest'}
-                            subtitle={item.description || `${item.itemCount ?? '?'} tracks`}
-                            placeholderIcon="🏆"
-                            onPress={() => handleContestPress(item)}
-                            trailing={<Badge label="public" tone="success" />}
-                        />
-                    )}
-                    onRefresh={loadDiscover}
-                    refreshing={discoverLoading}
-                />
-            )}
+    const emptyDiscover = discoverLoading ? (
+        <ActivityIndicator size="large" color={theme.colors.accent} style={styles.spinner} />
+    ) : discoverError ? (
+        <View style={styles.centered}>
+            <Text style={styles.errorText}>{discoverError}</Text>
+            <View style={styles.gap} />
+            <Button label="Retry" onPress={loadDiscover} kind="secondary" />
+        </View>
+    ) : (
+        <View style={styles.centered}>
+            <Text style={styles.emptyText}>No other public contests yet.</Text>
+            <Text style={styles.emptySubText}>Create one and publish it!</Text>
+        </View>
+    );
+
+    return (
+        <Screen>
+            <FlatList
+                data={discoverLoading || discoverError ? [] : discoverItems}
+                keyExtractor={(item) => item.id}
+                ListHeaderComponent={header}
+                ListEmptyComponent={emptyDiscover}
+                renderItem={({ item }) => (
+                    <ListItem
+                        title={item.title || 'Untitled Contest'}
+                        subtitle={item.description || `${item.itemCount ?? '?'} tracks`}
+                        placeholderIcon="🏆"
+                        onPress={() => handleContestPress(item)}
+                        trailing={<Badge label="public" tone="success" />}
+                    />
+                )}
+                onRefresh={() => {
+                    void loadDiscover();
+                    void loadMyContests();
+                }}
+                refreshing={discoverLoading}
+                contentContainerStyle={styles.listContent}
+            />
         </Screen>
     );
 }
 
 const styles = StyleSheet.create({
+    listContent: {
+        paddingBottom: theme.spacing(8),
+    },
     header: {
         paddingTop: theme.spacing(8),
         paddingHorizontal: theme.spacing(5),
@@ -195,6 +216,11 @@ const styles = StyleSheet.create({
     },
     title: {
         ...theme.typography.title,
+    },
+    connectBox: {
+        paddingHorizontal: theme.spacing(5),
+        paddingBottom: theme.spacing(4),
+        alignItems: 'center',
     },
     createBtn: {
         marginHorizontal: theme.spacing(5),
@@ -249,9 +275,9 @@ const styles = StyleSheet.create({
         fontSize: 13,
         fontWeight: '600',
     },
-    sectionGap: { height: theme.spacing(2) },
-    spinner: { marginTop: theme.spacing(10) },
-    centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: theme.spacing(5) },
+    sectionGap: { height: theme.spacing(4) },
+    spinner: { marginTop: theme.spacing(8) },
+    centered: { justifyContent: 'center', alignItems: 'center', padding: theme.spacing(6) },
     gap: { height: theme.spacing(3) },
     emptyText: { color: theme.colors.textSecondary, fontSize: 15, textAlign: 'center' },
     emptySubText: { color: theme.colors.textMuted, fontSize: 13, marginTop: theme.spacing(1) },

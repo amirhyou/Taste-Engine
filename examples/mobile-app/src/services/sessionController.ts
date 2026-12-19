@@ -1,13 +1,21 @@
-import { Engine, PairRecommendation } from '@taste-engine/core';
+import { Engine, EngineSnapshot, PairRecommendation } from '@taste-engine/core';
 import { engineManager, ItemMetadata } from './engineManager';
 
 export class SessionController {
     private engine: Engine | null = null;
     private activePair: PairRecommendation | null = null;
     private stagedPair: PairRecommendation | null = null;
+    private undoStack: Array<{
+        snapshot: EngineSnapshot;
+        activePair: PairRecommendation | null;
+        stagedPair: PairRecommendation | null;
+    }> = [];
 
     init() {
         this.engine = engineManager.getEngine();
+        this.activePair = null;
+        this.stagedPair = null;
+        this.undoStack = [];
         this.refreshPairs();
     }
 
@@ -18,6 +26,32 @@ export class SessionController {
         }
         if (!this.stagedPair) {
             this.stagedPair = this.engine.nextPair();
+        }
+    }
+
+    private pushUndoState() {
+        if (!this.engine) return;
+        this.undoStack.push({
+            snapshot: this.engine.snapshot(),
+            activePair: this.activePair,
+            stagedPair: this.stagedPair,
+        });
+        if (this.undoStack.length > 20) {
+            this.undoStack.shift();
+        }
+    }
+
+    private advancePair() {
+        if (!this.engine) return;
+        // Dual-Buffer Promotion:
+        // Move staged to active, and pre-calculate the next stage
+        this.activePair = this.stagedPair;
+        this.stagedPair = this.engine.nextPair();
+
+        // Safety if engine runs out of pairs
+        if (!this.activePair && this.stagedPair) {
+            this.activePair = this.stagedPair;
+            this.stagedPair = null;
         }
     }
 
@@ -37,27 +71,65 @@ export class SessionController {
     async ingest(strength: number) {
         if (!this.activePair || !this.engine) return;
 
+        this.pushUndoState();
+
         const isDraw = Math.abs(strength) < 0.1;
         this.engine.ingest({
             a: this.activePair.a,
             b: this.activePair.b,
             result: isDraw ? 'tie' : (strength < 0 ? 'a' : 'b'),
+            strength: isDraw ? undefined : Math.abs(strength),
             t: Date.now(),
         });
 
         // Auto-save via manager
         await engineManager.save();
 
-        // Dual-Buffer Promotion:
-        // Move staged to active, and pre-calculate the next stage
-        this.activePair = this.stagedPair;
-        this.stagedPair = this.engine.nextPair();
+        this.advancePair();
+    }
 
-        // Safety if engine runs out of pairs 
-        if (!this.activePair && this.stagedPair) {
-            this.activePair = this.stagedPair;
-            this.stagedPair = null;
-        }
+    async skip() {
+        if (!this.activePair || !this.engine) return;
+
+        this.pushUndoState();
+
+        this.engine.ingest({
+            a: this.activePair.a,
+            b: this.activePair.b,
+            result: 'skip',
+            t: Date.now(),
+        });
+
+        await engineManager.save();
+
+        this.advancePair();
+    }
+
+    canUndo(): boolean {
+        return this.undoStack.length > 0;
+    }
+
+    async undo(): Promise<boolean> {
+        if (!this.engine || this.undoStack.length === 0) return false;
+        const prev = this.undoStack.pop()!;
+        this.engine.loadSnapshot(prev.snapshot);
+        this.activePair = prev.activePair;
+        this.stagedPair = prev.stagedPair;
+        await engineManager.save();
+        return true;
+    }
+
+    getVoteCount(): number {
+        if (!this.engine) return 0;
+        return this.engine.snapshot().events.filter(e => e.result !== 'skip').length;
+    }
+
+    getTargetK(): number {
+        return this.engine ? this.engine.snapshot().config.k : 0;
+    }
+
+    getTargetQ(): number {
+        return this.engine ? Math.round(this.engine.snapshot().config.q * 100) : 90;
     }
 
     getStatusMessage(): string {

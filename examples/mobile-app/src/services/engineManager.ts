@@ -18,20 +18,26 @@ export class EngineManager {
     private currentPlaylistId: string | null = null;
     private metadataCache: Record<string, ItemMetadata> = {};
 
-    async init(playlistId: string, itemIds: string[], targetK: number = 10, metadata?: Record<string, ItemMetadata>): Promise<Engine> {
+    async init(
+        playlistId: string,
+        itemIds: string[],
+        targetK: number = 10,
+        metadata?: Record<string, ItemMetadata>,
+        forceNew: boolean = false
+    ): Promise<Engine> {
         this.currentPlaylistId = playlistId;
-        const snapshot = StorageService.getJSON<EngineSnapshot>(`${SNAPSHOT_PREFIX}${playlistId}`);
+        const snapshot = forceNew ? null : StorageService.getJSON<EngineSnapshot>(`${SNAPSHOT_PREFIX}${playlistId}`);
         const cachedMetadata = StorageService.getJSON<Record<string, ItemMetadata>>(`${METADATA_PREFIX}${playlistId}`);
 
         this.metadataCache = { ...cachedMetadata, ...metadata };
 
-        const validSnapshot = snapshot && snapshot.items?.length > 0 && snapshot.items.every((id) => id != null);
+        const validSnapshot = !forceNew && snapshot && snapshot.items?.length > 0 && snapshot.items.every((id) => id != null);
         if (validSnapshot) {
             this.engine = new Engine();
             this.engine.loadSnapshot(snapshot!);
         } else {
-            if (snapshot) {
-                // Corrupt snapshot — wipe it
+            if (forceNew || snapshot) {
+                // Start fresh or wipe corrupt snapshot
                 StorageService.delete(`${SNAPSHOT_PREFIX}${playlistId}`);
             }
             this.engine = new Engine({ k: targetK });

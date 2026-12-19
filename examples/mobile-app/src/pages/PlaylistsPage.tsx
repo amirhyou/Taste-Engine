@@ -21,6 +21,7 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
     const [shared, setShared] = React.useState<any[]>([]);
     const [engineMade, setEngineMade] = React.useState<any[]>([]);
     const [loading, setLoading] = React.useState(true);
+    const [selecting, setSelecting] = React.useState(false);
     const [targetK, setTargetK] = React.useState(20);
     const [tab, setTab] = React.useState<'owned' | 'shared' | 'engine'>('owned');
     const [sessionInfo, setSessionInfo] = React.useState<Record<string, { stability: number; k: number }>>({});
@@ -88,18 +89,21 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
         }
     }, [token]);
 
-    const handleSelect = async (playlist: any) => {
-        setLoading(true);
+    const startPlaylistSession = async (playlist: any, forceNew: boolean) => {
+        setSelecting(true);
         try {
-            console.log('[PlaylistsPage] handleSelect', playlist?.id, playlist?.name);
             const tracks: any[] = [];
             let data = await SpotifyService.getPlaylistTracks(playlist.id);
-            console.log('[PlaylistsPage] first page items:', data?.items?.length, 'sample preview_url:', data?.items?.[0]?.track?.preview_url);
             (data.items || []).forEach((i: any) => { const t = i.track || i.item; if (t && t.id) tracks.push(t); });
             while (data.next) {
                 data = await SpotifyService.getPlaylistTracksPage(data.next);
                 (data.items || []).forEach((i: any) => { const t = i.track || i.item; if (t && t.id) tracks.push(t); });
             }
+            if (tracks.length < 2) {
+                Alert.alert('Not enough tracks', 'Pick a playlist with at least 2 tracks to rank.');
+                return;
+            }
+            const effectiveK = Math.min(targetK, tracks.length);
             const itemIds = tracks.map((t: any) => t.id);
             const metaList: ItemMetadata[] = tracks.map((t: any) => ({
                 id: t.id,
@@ -113,9 +117,9 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
             metaList.forEach((item) => {
                 metadata[item.id] = item;
             });
-            console.log('[PlaylistsPage] collected previews:', metaList.filter(t => !!t.previewUrl).length, '/', metaList.length);
-            await engineManager.init(playlist.id, itemIds, targetK, metadata);
-            sessionManager.registerSession(playlist.id, playlist.name, targetK);
+            await engineManager.init(playlist.id, itemIds, effectiveK, metadata, forceNew);
+            const activeK = engineManager.getEngine().snapshot().config.k;
+            sessionManager.registerSession(playlist.id, playlist.name, activeK);
             onSelected();
         } catch (err) {
             const msg = err instanceof Error ? err.message : 'Failed to load playlist';
@@ -124,39 +128,41 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
                 onAuthError();
             }
         } finally {
-            setLoading(false);
+            setSelecting(false);
         }
     };
 
+    const handleSelect = (playlist: any) => {
+        const existing = sessionInfo[playlist.id];
+        if (existing) {
+            const trackTotal = playlist.tracks?.total ?? playlist.items?.total;
+            const nextK = typeof trackTotal === 'number' ? Math.min(targetK, trackTotal) : targetK;
+            Alert.alert(
+                'Saved session found',
+                `"${playlist.name}" already has a saved session (Top ${existing.k}, ${existing.stability}% stable).`,
+                [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                        text: `Resume (Top ${existing.k})`,
+                        onPress: () => void startPlaylistSession(playlist, false),
+                    },
+                    {
+                        text: `Start Fresh (Top ${nextK})`,
+                        style: 'destructive',
+                        onPress: () => void startPlaylistSession(playlist, true),
+                    },
+                ]
+            );
+            return;
+        }
+        void startPlaylistSession(playlist, false);
+    };
+
     const handlePreview = async (playlist: any) => {
-        setLoading(true);
+        setSelecting(true);
         try {
-            console.log('[PlaylistsPage] handlePreview', playlist?.id, playlist?.name);
             const tracks: any[] = [];
             let data = await SpotifyService.getPlaylistTracks(playlist.id);
-            const firstItem = data?.items?.[0];
-            const sampleTrack = firstItem?.track || firstItem?.item;
-            console.log(
-                '[PlaylistsPage] preview page items:',
-                data?.items?.length,
-                'item_keys:',
-                firstItem ? Object.keys(firstItem) : null,
-                'track_or_item:',
-                sampleTrack
-                    ? {
-                          id: sampleTrack.id,
-                          name: sampleTrack.name,
-                          artists: sampleTrack.artists?.map((a: any) => a.name),
-                          preview_url: sampleTrack.preview_url,
-                          external_url: sampleTrack.external_urls?.spotify,
-                          uri: sampleTrack.uri,
-                          is_local: sampleTrack.is_local,
-                          type: sampleTrack.type,
-                          duration_ms: sampleTrack.duration_ms,
-                          markets: sampleTrack.available_markets?.length,
-                      }
-                    : null
-            );
             (data.items || []).forEach((i: any) => { const t = i.track || i.item; if (t && t.id) tracks.push(t); });
             while (data.next) {
                 data = await SpotifyService.getPlaylistTracksPage(data.next);
@@ -170,7 +176,6 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
                 imageUrl: t.album?.images?.[0]?.url,
                 previewUrl: t.preview_url,
             }));
-            console.log('[PlaylistsPage] preview meta with previewUrl:', meta.filter(t => !!t.previewUrl).length, '/', meta.length);
             onPreview(playlist.name || 'Playlist', meta);
         } catch (err) {
             const msg = err instanceof Error ? err.message : 'Failed to load playlist';
@@ -179,15 +184,17 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
                 onAuthError();
             }
         } finally {
-            setLoading(false);
+            setSelecting(false);
         }
     };
 
-    if (loading) {
+    if (loading || selecting) {
         return (
             <View style={styles.centered}>
                 <ActivityIndicator size="large" color={theme.colors.accent} />
-                <Text style={styles.text}>Loading your playlists...</Text>
+                <Text style={styles.text}>
+                    {selecting ? 'Loading tracks...' : 'Loading your playlists...'}
+                </Text>
             </View>
         );
     }
@@ -207,20 +214,22 @@ export function PlaylistsPage({ token, onSelected, onPreview, onAuthError }: Pla
                 })}
             </View>
 
-            <View style={styles.kPicker}>
-                <Text style={styles.kLabel}>Target: Top {targetK}</Text>
-                <View style={[styles.row, { justifyContent: 'space-around', marginVertical: 10 }]}>
-                    {[10, 20, 50, 100].map(k => (
-                        <TouchableOpacity
-                            key={k}
-                            onPress={() => setTargetK(k)}
-                            style={[styles.kButton, targetK === k && styles.kButtonActive]}
-                        >
-                            <Text style={[styles.kButtonText, targetK === k && styles.kButtonTextActive]}>{k}</Text>
-                        </TouchableOpacity>
-                    ))}
+            {tab !== 'engine' && (
+                <View style={styles.kPicker}>
+                    <Text style={styles.kLabel}>Target: Top {targetK}</Text>
+                    <View style={[styles.row, { justifyContent: 'space-around', marginVertical: 10 }]}>
+                        {[10, 20, 50, 100].map(k => (
+                            <TouchableOpacity
+                                key={k}
+                                onPress={() => setTargetK(k)}
+                                style={[styles.kButton, targetK === k && styles.kButtonActive]}
+                            >
+                                <Text style={[styles.kButtonText, targetK === k && styles.kButtonTextActive]}>{k}</Text>
+                            </TouchableOpacity>
+                        ))}
+                    </View>
                 </View>
-            </View>
+            )}
 
             <FlatList
                 data={tab === 'owned' ? owned : tab === 'shared' ? shared : engineMade}

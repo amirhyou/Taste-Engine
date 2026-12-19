@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Alert, Share, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Alert, Share, ScrollView, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { socialApi, ContestMeta, RankedTrack, TrackMeta } from '../services/socialApi';
 import { myContestsStore } from '../services/myContests';
@@ -33,12 +33,31 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
     const [results, setResults] = React.useState<RankedTrack[] | null>(null);
     const [resultsLoading, setResultsLoading] = React.useState(false);
     const [contestError, setContestError] = React.useState<string | null>(null);
+    const [sliderValue, setSliderValue] = React.useState(0);
+    const [votesCast, setVotesCast] = React.useState(0);
+
+    const goBack = React.useCallback(() => {
+        if (router.canGoBack()) {
+            router.back();
+        } else {
+            router.replace('/(tabs)/contests' as any);
+        }
+    }, [router]);
+
+    const handleContestVote = async (strength: number) => {
+        setSliderValue(0);
+        if (Math.abs(strength) >= 0.1) {
+            setVotesCast(v => v + 1);
+        }
+        await vote(strength);
+    };
 
     // Load contest metadata and check ownership
     React.useEffect(() => {
         setContest(null);
         setContestError(null);
         setContestLoading(true);
+        setVotesCast(0);
         socialApi.getContest(contestId)
             .then(setContest)
             .catch((e) => {
@@ -137,12 +156,15 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
         });
     };
 
+    const highlightedSide: 'a' | 'b' | null =
+        sliderValue <= -0.1 ? 'a' : sliderValue >= 0.1 ? 'b' : null;
+
     // Not logged in
     if (!token) {
         return (
             <Screen>
                 <View style={styles.navBar}>
-                    <Button label="← Back" onPress={() => router.replace('/(tabs)/contests' as any)} kind="secondary" style={styles.backBtn} />
+                    <Button label="← Back" onPress={goBack} kind="secondary" style={styles.backBtn} />
                 </View>
                 <View style={styles.centered}>
                     <Text style={styles.emptyText}>Connect Spotify to vote</Text>
@@ -157,7 +179,7 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
         return (
             <Screen>
                 <View style={styles.navBar}>
-                    <Button label="← Back" onPress={() => router.replace('/(tabs)/contests' as any)} kind="secondary" style={styles.backBtn} />
+                    <Button label="← Back" onPress={goBack} kind="secondary" style={styles.backBtn} />
                 </View>
                 <View style={styles.centered}>
                     <ActivityIndicator size="large" color={theme.colors.accent} />
@@ -170,12 +192,12 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
         return (
             <Screen>
                 <View style={styles.navBar}>
-                    <Button label="← Back" onPress={() => router.replace('/(tabs)/contests' as any)} kind="secondary" style={styles.backBtn} />
+                    <Button label="← Back" onPress={goBack} kind="secondary" style={styles.backBtn} />
                 </View>
                 <View style={styles.centered}>
                     <Text style={styles.emptyText}>{contestError}</Text>
                     <View style={styles.gap} />
-                    <Button label="Back to Contests" onPress={() => router.replace('/(tabs)/contests' as any)} />
+                    <Button label="Back to Contests" onPress={goBack} />
                 </View>
             </Screen>
         );
@@ -184,7 +206,7 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
     return (
         <Screen>
             <View style={styles.navBar}>
-                <Button label="← Back" onPress={() => router.replace('/(tabs)/contests' as any)} kind="secondary" style={styles.backBtn} />
+                <Button label="← Back" onPress={goBack} kind="secondary" style={styles.backBtn} />
                 {contest?.inviteCode && (
                     <Button label="Share" onPress={handleShare} kind="secondary" style={styles.shareBtn} />
                 )}
@@ -235,6 +257,11 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
                     ) : results && results.length > 0 ? results.map(track => (
                         <View key={track.id} style={styles.resultRow}>
                             <Text style={styles.resultRank}>#{track.rank}</Text>
+                            {track.imageUrl ? (
+                                <Image source={{ uri: track.imageUrl }} style={styles.resultImage} />
+                            ) : (
+                                <View style={[styles.resultImage, styles.resultImagePlaceholder]} />
+                            )}
                             <View style={styles.resultInfo}>
                                 <Text style={styles.resultName} numberOfLines={1}>{track.name}</Text>
                                 {track.artist && <Text style={styles.resultArtist} numberOfLines={1}>{track.artist}</Text>}
@@ -250,7 +277,7 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
                     <Text style={styles.doneTitle}>You've voted on all pairs!</Text>
                     <Text style={styles.doneSubtitle}>Your votes have been submitted.</Text>
                     <View style={styles.gap} />
-                    <Button label="Back to Contests" onPress={() => router.replace('/(tabs)/contests' as any)} />
+                    <Button label="Back to Contests" onPress={goBack} />
                 </View>
             ) : userLoading ? (
                 <View style={styles.centered}>
@@ -274,9 +301,23 @@ export function ContestDetailScreen({ contestId }: ContestDetailScreenProps) {
                 </View>
             ) : currentPair && pairItems.a && pairItems.b ? (
                 <>
-                    <Text style={styles.instruction}>Slide to pick your favourite</Text>
-                    <PairStack itemA={pairItems.a} itemB={pairItems.b} />
-                    <StrengthSlider onVote={vote} disabled={voteLoading} />
+                    <Text style={styles.instruction}>
+                        Tap a track or slide to pick · {votesCast} voted this session
+                    </Text>
+                    <PairStack
+                        itemA={pairItems.a}
+                        itemB={pairItems.b}
+                        highlightedSide={highlightedSide}
+                        onSelectA={() => handleContestVote(-0.7)}
+                        onSelectB={() => handleContestVote(0.7)}
+                        disabled={voteLoading}
+                    />
+                    <StrengthSlider
+                        onVote={handleContestVote}
+                        onValueChange={setSliderValue}
+                        disabled={voteLoading}
+                        allowTie={false}
+                    />
                 </>
             ) : (
                 <View style={styles.centered}>
@@ -358,6 +399,14 @@ const styles = StyleSheet.create({
         fontWeight: '800',
         fontSize: 16,
         width: 36,
+    },
+    resultImage: {
+        width: 40,
+        height: 40,
+        borderRadius: theme.radius.sm,
+    },
+    resultImagePlaceholder: {
+        backgroundColor: theme.colors.surfaceSubtle,
     },
     resultInfo: { flex: 1 },
     resultName: {
